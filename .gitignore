@@ -58,3 +58,6 @@ codenames
 codenames.zip
 
 board-ui
+client
+server
+message
