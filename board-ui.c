@@ -14,55 +14,92 @@
 
 #include <ncurses.h>
 
+#define INPUT_HEIGHT 3
+
 int main() {
-    initscr();              // Initialize ncurses
-    cbreak();               // Disable line buffering
-    noecho();               // Don't echo keypresses
-    curs_set(0);            // Hide cursor
+  initscr();  // Initialize ncurses
+  cbreak();   // Disable line buffering
 
-    int max_y, max_x;
-    getmaxyx(stdscr, max_y, max_x); // Get terminal size
+  int rows, cols;
+  getmaxyx(stdscr, rows, cols);  // Get terminal size
 
-    // Create left and right windows (height, width, start_y, start_x)
-    int half_x = max_x / 2;
-    // create right upper and right lower
-    int quarter_bottom = max_y / 4;
-    WINDOW *left_win = newwin(max_y, half_x, 0, 0);
-    WINDOW *right_win = newwin(max_y, half_x, 0, half_x);
-    WINDOW *right_upper = newwin(max_y - quarter_bottom, max_x - half_x, 0, half_x);
-    WINDOW *right_bottom = newwin(quarter_bottom + .5, max_x - half_x, max_y - quarter_bottom - .5, half_x);
-  
+  int left_width = cols / 2;
+  int right_width = cols - left_width;
+  int chat_height = rows - INPUT_HEIGHT;
 
-    // Refresh stdscr once first so it doesn't overwrite sub-windows later
-    refresh();
+  // left window
+  WINDOW* board = newwin(rows, left_width, 0, 0);
 
-    // Draw borders around each window
-    box(left_win, 0, 0);
-    box(right_bottom, 0, 0);
-    mvwhline(right_bottom, 0, 0, 0, half_x);
-    mvwhline(right_upper, 0, 0, 0, half_x);
-    mvwhline(max_y, 0, 0, 0, half_x);
+  // upper right window
+  WINDOW* chat = newwin(chat_height, right_width, 0, left_width);
 
-    
+  // bottom right window
+  WINDOW* input = newwin(INPUT_HEIGHT, right_width, chat_height, left_width);
 
-    // Print text inside each window (coordinates are relative to the window)
-    mvwprintw(left_win, 1, 2, "Left Pane");
-    mvwprintw(right_upper, 1, 2, "Right Pane");
-    mvwprintw(right_bottom, 1, 2, "Input Pane");
+  // Refresh stdscr once first so it doesn't overwrite sub-windows later
+  refresh();
+
+  // Draw borders around each window
+  box(board, 0, 0);
+  box(chat, 0, 0);
+  box(input, 0, 0);
+
+  // Print text inside each window (coordinates are relative to the window)
+  mvwaddstr(board, 0, 2, " Board ");
+  mvwaddstr(chat, 0, 2, " Chat ");
+  mvwaddstr(input, 0, 2, " Input ");
+
+  // Refresh individual windows to display content
+  wrefresh(board);
+  wrefresh(chat);
+
+  // Buffer to hold user's input
+  char message[256];
+  int max_input = right_width - 5;       // leave room for "> " and borders
+  if (max_input > 255) max_input = 255;  // truncate to be safe
+
+  // Make typed characters visible
+  echo();
+
+  // Show the cursor
+  curs_set(1);
+
+  // Prototype typing message, message show up in upper right window
+  int chat_row = 1;
+  while (1) {
+    // mvwhline: Moves the cursor to a specified position in a given window and draws a horizontal
+    // line up to n characters long
+    mvwhline(input, 1, 1, ' ', right_width - 2);
+
+    // Write the > to signal to users their input will shown here
+    mvwaddstr(input, 1, 1, "> ");
 
     // Refresh individual windows to display content
-    wrefresh(left_win);
-    wrefresh(right_upper);
-    wrefresh(right_bottom);
+    wrefresh(input);
 
-    getch(); // Wait for user input before exiting
+    // wgetnstr: Reads up to n characters from a specified window
+    // into a buffer (str) until a newline, carriage return, or EOF
+    if (wgetnstr(input, message, max_input) == ERR) break;
+    // At this point, safe to say input is copied into message
 
-    // Clean up
-    delwin(left_win);
-    delwin(right_upper);
-    delwin(right_bottom);
-    endwin();
-    return 0;
+    // User wants to quit
+    if (strcmp(message, "quit") == 0) break;
+
+    // User don't type anything
+    if (message[0] == '\0') continue;
+
+    // User sent a valid message so put that in the chat window
+    mvwaddstr(chat, chat_row, 1, message);
+    chat_row++;      // increment chat_row so next turn, it draws on the next row
+    wrefresh(chat);  // after drawing, needs to do this
+  }
+
+  // Clean up
+  delwin(input);
+  delwin(chat);
+  delwin(board);
+  endwin();
+  return 0;
 }
 
 // // The ncurses forms code is loosely based on the first example at
@@ -167,7 +204,7 @@ int main() {
 // }
 
 // void lobby_ui() {
-  
+
 // }
 
 // /**
