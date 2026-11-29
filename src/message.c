@@ -5,8 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <sys/socket.h>
+#include <unistd.h>
+
+// TODO: copied from previous lab - not modified yet
 
 // Send a across a socket with a header that includes the message length.
 int send_message(int fd, const char* message) {

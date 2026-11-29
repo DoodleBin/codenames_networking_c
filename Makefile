@@ -1,25 +1,28 @@
 CC := clang
 CFLAGS := -g -Wall -Werror -Wno-unused-function -Wno-unused-variable
-SRCS := $(wildcard *.c)
-OBJS := $(SRCS:.c=.o)
 
-all: codenames
+CLIENT_SRCS := src/client.c src/board-ui.c src/message.c
+SERVER_SRCS := src/server.c src/message.c
+SHARED_HEADERS := src/message.h src/socket.h
+
+all: client server
+
+client: $(CLIENT_SRCS) src/board-ui.h $(SHARED_HEADERS)
+	$(CC) $(CFLAGS) -o $@ $(CLIENT_SRCS) -lncurses
+
+server: $(SERVER_SRCS) $(SHARED_HEADERS)
+	$(CC) $(CFLAGS) -o $@ $(SERVER_SRCS)
 
 clean:
-	@echo "Removing build output"
-	@rm -rf codenames.dSYM codenames codenames.zip
-
-myls: myls.c
-	$(CC) $(CFLAGS) -o codenames codenames.c
+	$(RM) -r client server client.dSYM server.dSYM codenames.zip
 
 zip:
-	@echo "Generating codenames.zip file"
-	@zip -q -r codenames.zip . -x .git/\* .vscode/\* .clang-format .gitignore codenames
+	@echo "Generating codenames.zip"
+	@$(RM) codenames.zip
+	@zip -q -r codenames.zip . -x '.git/*' '.vscode/*' '.clang-format' '.gitignore' 'client' 'server' 'codenames.zip' '*.dSYM/*'
 	@echo "Done. Please upload codenames.zip to Gradescope."
 
 format:
-	@echo "Reformatting source code."
-	@clang-format -i --style=file $(wildcard *.c) $(wildcard *.h)
-	@echo "Done."
+	clang-format -i --style=file $(wildcard src/*.c src/*.h)
 
 .PHONY: all clean zip format
