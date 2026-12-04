@@ -10,6 +10,31 @@
 #define MAX_WORD_LENGTH 63  // should be sufficient for most words used
 
 /**
+ * Tile's identity or answer key.
+ */
+typedef enum { RED, BLUE, NEUTRAL, ASSASSIN } TileIdentity;
+
+/**
+ * The type of a tile on the board game
+ */
+typedef struct {
+  /*The word it holds*/
+  const char* word;
+  /*The identity or answer key it holds*/
+  TileIdentity identity;
+  /*Whether we have revealed the identity to players in a game*/
+  bool revealed;
+} Tile;
+
+/**
+ * The type of a game
+ */
+typedef struct {
+  /*A flat array of BOARD_WORDS number of tiles*/
+  Tile tiles[BOARD_WORDS];
+} Game;
+
+/**
  * The type of a word bank that a game uses.
  */
 typedef struct {
