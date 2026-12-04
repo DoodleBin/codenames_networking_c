@@ -32,8 +32,10 @@ Update as you make changes.
 │   ├── board-ui.h          # Declares the terminal UI functions used by the client
 │   ├── server.c            # Server entry point for handling connections, rooms, and game (calling server_socket_open(), listen() and server_socket_accept() here)
 │   ├── socket.h            # Helpers for opening sockets, connecting, and accepting clients (credit to Professor Curtsinger)
-│   ├── message.c/h         # Sends and receives messages over connected sockets
+│   ├── message.c           # Sends and receives messages over connected sockets
 │   ├── message.h           # Declares shared messaging functions
+│   ├── game.c              # Game rules and logic
+│   ├── game.h              # Declares shared game functions
 │   └── [add file]          # to your heart's desire (maybe logic for rooms, game engine)
 └── words/                  # Word lists for board generation
     └── wordlisteng.txt     # 400 English words used to generate each room’s 5×5 board
