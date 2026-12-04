@@ -30,10 +30,36 @@ bool load_words(const char* path, WordBank* bank) {
     return false;
   }
 
-  // Read the file line by line into a buffer
+  // Read the file line by line into a buffer until EOF or out of space
   char buffer[256];
-  while (fgets(buffer, sizeof(buffer), file) != NULL) {
-    printf("%s", buffer);
+  while (bank->count < MAX_WORDS && fgets(buffer, sizeof(buffer), file) != NULL) {
+    // Trim trailing whitespace and newline
+    // isspace checks for space, newline, tab, etc.
+
+    char* word = buffer;
+
+    // Skip through pre-trailing whitespace
+    while (isspace((unsigned char)*word)) {
+      word++;
+    }
+
+    // Replace any trailing whitespace with null terminator
+    // The word is properly null-terminated
+    size_t length = strlen(word);
+    while (length > 0 && isspace((unsigned char)word[length - 1])) {
+      word[--length] = '\0';
+    }
+
+    // Skip an empty word
+    if (length == 0) continue;
+
+    // Skip word that runs too long
+    if (length > MAX_WORD_LENGTH) continue;
+
+    // Assume the input word list is valid and we don't handle duplicates
+
+    strcpy(bank->words[bank->count], word);
+    bank->count++;
   }
 
   // Close the file
