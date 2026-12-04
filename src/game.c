@@ -19,7 +19,7 @@ bool load_words(const char* path, WordBank* bank) {
   bank->count = 0;
 
   // Path should not be NULL or empty
-  assert(path != NULL && path[0] != '\0');
+  if (path == NULL || path[0] == '\0') return false;
 
   // Open the file in read mode
   FILE* file = fopen(path, "r");
@@ -75,4 +75,35 @@ bool load_words(const char* path, WordBank* bank) {
  *
  * \return true if successfully randomly picked words into board; false otherwise.
  */
-bool pick_words(const WordBank* bank, const char* board[BOARD_WORDS]);
+bool pick_words(const WordBank* bank, const char* board[BOARD_WORDS]) {
+  // bank->count should have enough of words to fill a board that needs BOARD_WORDS words
+  if (bank->count < BOARD_WORDS) return false;
+
+  // https://community.spiceworks.com/t/select-random-words-from-the-list/827747
+  // Strategy to pick randomly without replacement:
+  //   - shuffle a copy of the index/pointer array using Fisher-Yates algo
+  //      1. Start at index i = n - 1 down to 1.
+  //      2. Pick a random integer j such that 0 <= j <= i (inclusive).
+  //      3. Swap the elements at index i and index j.
+  //      4. Decrement i and repeat until i reaches 1
+  //   - take the first BOARD_WORDS element
+
+  size_t indices[MAX_WORDS];
+  for (size_t i = 0; i < bank->count; i++) {
+    indices[i] = i;
+  }
+
+  for (size_t i = 0; i < BOARD_WORDS; i++) {
+    // Positions before i have already been picked
+    size_t j = i + (size_t)rand() % (bank->count - i);
+    size_t chosen = indices[j];
+
+    // Swap
+    indices[j] = indices[i];
+    indices[i] = chosen;
+
+    board[i] = bank->words[chosen];
+  }
+
+  return true;
+}
