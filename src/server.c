@@ -1,5 +1,156 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdbool.h>
 #include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "game.h"
+#include "message.h"
+#include "socket.h"
+
+#define MAX_CLIENTS 32
+#define MAX_POLL_FDS (MAX_CLIENTS + 1)  // clients plus listening socket
+
+static struct pollfd fds[MAX_POLL_FDS];
+static MessageReader readers[MAX_POLL_FDS];
+static nfds_t fds_length = 1;  // initially, only fds[0] is in use
+
+// Adapted from p2pchat lab
+static int poll_worker(int server_socket_fd) {
+  // Add the server socket to the fds array
+  fds[0].fd = server_socket_fd;
+  fds[0].events = POLLIN;
+
+  // Use poll to wait for something to happen with one of our fds
+  while (true) {
+    // Wait until something happens in one of our sockets
+    int events = poll(fds, fds_length, -1);
+    if (events == -1) {
+      if (errno == EINTR) continue;
+      perror("poll failed");
+      return 1;
+    }
+
+    // First try to talk to any clients, which start at index 1
+    for (nfds_t i = 1; i < fds_length; i++) {
+      // If there was not an event on this fd, move on to the next one
+      if (fds[i].revents == 0) continue;
+
+      // Is the client socket ready to read?
+      if (fds[i].revents & POLLIN) {
+        MessageStatus status = receive_message(fds[i].fd, &readers[i]);
+
+        // Handle different message states
+        if (status == MESSAGE_READY) {
+          printf("Client %lu: %s\n", (unsigned long)i, readers[i].body);
+
+          // First milestone: echo the message to the client that sent it
+          if (send_message(fds[i].fd, readers[i].body) == 0) {
+            readers[i] = (MessageReader){0};
+            continue;
+          }
+
+          // If reaches here, error
+          perror("send_message failed");
+        } else if (status == MESSAGE_PENDING) {
+          // Keep the partial message and check the next client
+          if (!(fds[i].revents & (POLLHUP | POLLERR))) continue;
+        } else if (status == MESSAGE_ERROR) {
+          perror("receive_message failed");
+        }
+      }
+
+      // The client disconnected, or its socket had an error
+      close(fds[i].fd);
+      fds[i].fd = -1;
+      printf("Client %lu disconnected.\n", (unsigned long)i);
+    }
+
+    // Now check to see if we have a waiting new client. The server socket is always at
+    // index zero.
+    if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+      fprintf(stderr, "Listening socket failed.\n");
+      return 1;
+    }
+
+    if (fds[0].revents & POLLIN) {
+      // Accept a new connection and add it to fds
+      int fd = server_socket_accept(server_socket_fd);
+      if (fd == -1) {
+        // Non-blocking sockets can generate errors when an operation would otherwise block
+        if (errno == EWOULDBLOCK || errno == EAGAIN) {
+          continue;
+        } else {
+          perror("accept failed");
+          return 1;
+        }
+      }
+
+      // Look for a slot left by a disconnected peer (== -1)
+      nfds_t slot = 1;
+      while (slot < fds_length && fds[slot].fd != -1) {
+        slot++;
+      }
+
+      // Maxed out
+      if (slot == MAX_POLL_FDS) {
+        close(fd);  // don't accept this fd
+        continue;
+      }
+
+      fds[slot].fd = fd;
+      fds[slot].events = POLLIN;
+      fds[slot].revents = 0;
+      readers[slot] = (MessageReader){0};
+
+      // Only increase the length if we added a slot at the end
+      if (slot == fds_length) {
+        fds_length++;
+      }
+
+      printf("Client connected in slot %lu.\n", (unsigned long)slot);
+    }
+  }
+}
 
 int main(void) {
-  return 0;
+  // Open a server socket
+  unsigned short port = 0;
+  int server_socket_fd = server_socket_open(&port);
+  if (server_socket_fd == -1) {
+    perror("Server socket was not opened");
+    return 1;
+  }
+
+  // Start listening for connections
+  if (listen(server_socket_fd, MAX_CLIENTS) == -1) {
+    perror("listen failed");
+    close(server_socket_fd);
+    return 1;
+  }
+
+  printf("Server listening on port %u\n", port);
+
+  // Get the file descriptor flags for the server socket so we can update them
+  int flags = fcntl(server_socket_fd, F_GETFL);
+  if (flags == -1) {
+    perror("Failed to get flags for server socket fd");
+    return 1;
+  }
+
+  // Update the server socket file descriptor so it runs in non-blocking mode (required for poll)
+  if (fcntl(server_socket_fd, F_SETFL, flags | O_NONBLOCK)) {
+    perror("Failed to set non-blocking mode on the server socket");
+    return 1;
+  }
+
+  int result = poll_worker(server_socket_fd);
+
+  for (nfds_t i = 0; i < fds_length; i++) {
+    if (fds[i].fd != -1) close(fds[i].fd);
+  }
+
+  return result;
 }

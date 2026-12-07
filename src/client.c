@@ -136,7 +136,7 @@ int main(int argc, char* argv[]) {
       MessageStatus status = receive_message(sockFd, &reader);
 
       if (status == MESSAGE_READY) {
-        ui_display("server", reader.body);
+        ui_display(playerName, reader.body);
         reader = (MessageReader){0};
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
         ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection."
