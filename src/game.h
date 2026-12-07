@@ -74,4 +74,24 @@ bool load_words(const char* path, WordBank* bank);
  */
 bool pick_words(const WordBank* bank, const char* board[BOARD_WORDS]);
 
+/**
+ * Main function to initialize a game play
+ *
+ * \param game Pointer to the current game
+ * \param bank Pointer to the current word bank being used
+ *
+ * \return true if successfully init the game; false otherwise.
+ */
+bool game_init(Game* game, const WordBank* bank);
+
+/**
+ * Reveal a tile in a game
+ *
+ * \param game Pointer to the current game
+ * \param tile_number Represents the tile the player chose
+ *
+ * \return true if successfully revealed tile; false otherwise.
+ */
+bool game_reveal_tile(Game* game, int tile_number);
+
 #endif

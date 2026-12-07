@@ -143,3 +143,21 @@ bool game_init(Game* game, const WordBank* bank) {
 
   return true;
 }
+
+/**
+ * Reveal a tile in a game
+ *
+ * \param game Pointer to the current game
+ * \param tile_number Represents the tile the player chose
+ *
+ * \return true if successfully revealed tile; false otherwise.
+ */
+bool game_reveal_tile(Game* game, int tile_number) {
+  if (tile_number < 1 || tile_number > BOARD_WORDS) return false;
+
+  Tile* tile = &game->tiles[tile_number - 1];
+  if (tile->revealed) return false;
+
+  tile->revealed = true;
+  return true;
+}
