@@ -92,6 +92,8 @@ int main(int argc, char* argv[]) {
   fds[1].fd = sockFd;
   fds[1].events = (sockFd >= 0) ? POLLIN : 0;
 
+  MessageReader reader = {0};
+
   while (keepRunning && !done) {
     int pollRes = poll(fds, (sockFd >= 0) ? 2 : 1, 50);
     if (pollRes < 0) {
@@ -131,17 +133,20 @@ int main(int argc, char* argv[]) {
 
     // Handle incoming messages from the server
     if (sockFd >= 0 && (fds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
-      char* msg = receive_message(sockFd);
-      if (msg == NULL) {
-        ui_display("system", "Server closed connection.");
+      MessageStatus status = receive_message(sockFd, &reader);
+
+      if (status == MESSAGE_READY) {
+        ui_display("server", reader.body);
+        reader = (MessageReader){0};
+      } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
+        ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection."
+                                                      : "Could not receive message.");
         close(sockFd);
         sockFd = -1;
         fds[1].fd = -1;
         fds[1].events = 0;
-      } else {
-        ui_display("server", msg);
-        free(msg);
       }
+      // MESSAGE_PENDING: keep the reader and return to poll().
     }
   }
 
