@@ -1,8 +1,3 @@
-#include "board-ui.h"
-#include "game.h"
-#include "message.h"
-#include "socket.h"
-
 #include <errno.h>
 #include <ncurses.h>
 #include <poll.h>
@@ -13,6 +8,11 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "board-ui.h"
+#include "game.h"
+#include "message.h"
+#include "socket.h"
 
 #define MAX_LINE 256
 
@@ -71,29 +71,14 @@ int main(int argc, char* argv[]) {
   const char* words[BOARD_WORDS];
   Game testGame;
 
-  if (load_words("words/wordlist-eng.txt", &bank) && pick_words(&bank, words)) {
-    for (int i = 0; i < BOARD_WORDS; i++) {
-      testGame.tiles[i].word = words[i];
-      testGame.tiles[i].revealed = (i % 7 == 0);
-      if (i == 24) {
-        testGame.tiles[i].identity = ASSASSIN;
-      } else if (i % 3 == 0) {
-        testGame.tiles[i].identity = RED;
-      } else if (i % 3 == 1) {
-        testGame.tiles[i].identity = BLUE;
-      } else {
-        testGame.tiles[i].identity = NEUTRAL;
-      }
+  if (sockFd < 0) {
+    if (!load_words("words/wordlist-eng.txt", &bank)) {
+      ui_display("system", "Could not load the word list.");
+    } else if (!game_init(&testGame, &bank)) {
+      ui_display("system", "Too few words to start a game.");
+    } else {
+      ui_draw_board(&testGame, false, "RED", "Waiting for a clue");
     }
-    ui_draw_board(&testGame, false, "RED", "WAVE (2)");
-  } else {
-    ui_display("system", "Failed to load words/wordlist-eng.txt");
-  }
-
-  if (sockFd >= 0) {
-    ui_display("system", "Connected to server. Type /quit to exit.");
-  } else {
-    ui_display("system", "Running offline UI test. Type /quit to exit.");
   }
 
   char draft[MAX_LINE];

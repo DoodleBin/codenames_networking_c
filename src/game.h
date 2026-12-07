@@ -45,6 +45,16 @@ typedef struct {
 } WordBank;
 
 /**
+ * Main function to initialize a game play
+ *
+ * \param game Pointer to the current game
+ * \param bank Pointer to the current word bank being used
+ *
+ * \return true if successfully init the game; false otherwise.
+ */
+bool game_init(Game* game, const WordBank* bank);
+
+/**
  * Helper function to read a txt file from path and store into a word bank.
  *
  * \param path The specified path to read from

@@ -1,6 +1,7 @@
 #if !defined(UI_H)
 #define UI_H
 #include <stdbool.h>
+
 #include "game.h"
 
 /**

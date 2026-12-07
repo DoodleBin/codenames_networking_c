@@ -107,3 +107,39 @@ bool pick_words(const WordBank* bank, const char* board[BOARD_WORDS]) {
 
   return true;
 }
+
+/**
+ * Main function to initialize a game play
+ *
+ * \param game Pointer to the current game
+ * \param bank Pointer to the current word bank being used
+ *
+ * \return true if successfully init the game; false otherwise.
+ */
+bool game_init(Game* game, const WordBank* bank) {
+  // Call pick_words
+  const char* words[BOARD_WORDS];
+  if (!pick_words(bank, words)) return false;
+
+  TileIdentity identities[BOARD_WORDS] = {
+      RED,     RED,     RED,     RED,     RED,     RED,     RED,     RED,  RED,
+      BLUE,    BLUE,    BLUE,    BLUE,    BLUE,    BLUE,    BLUE,    BLUE, NEUTRAL,
+      NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL, NEUTRAL, ASSASSIN};
+  // Assign random identities
+  // 9 red, 8 blue, 7 neutral, and 1 assassin
+  for (size_t i = 0; i < BOARD_WORDS; i++) {
+    // Pick one of the remaining identities and move it into position i.
+    size_t j = i + (size_t)rand() % (BOARD_WORDS - i);
+    TileIdentity chosen = identities[j];
+    identities[j] = identities[i];
+    identities[i] = chosen;
+
+    game->tiles[i].word = words[i];
+    game->tiles[i].identity = chosen;
+
+    // All tile's revealed should be false
+    game->tiles[i].revealed = false;
+  }
+
+  return true;
+}

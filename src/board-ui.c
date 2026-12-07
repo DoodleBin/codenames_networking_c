@@ -159,8 +159,7 @@ void ui_display(const char* username, const char* message) {
       chatRow = 1;
     }
 
-    mvwprintw(chatWin, chatRow, 1, "%.*s: %.*s",
-              maxCols - 4, username,
+    mvwprintw(chatWin, chatRow, 1, "%.*s: %.*s", maxCols - 4, username,
               maxCols - (int)strlen(username) - 4, message);
     chatRow++;
     wrefresh(chatWin);
