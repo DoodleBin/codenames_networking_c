@@ -1,8 +1,9 @@
 #include "board-ui.h"
 
-#include <form.h>
+#include <ncurses.h>
 #include <pthread.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -12,201 +13,341 @@
 // The timeout for input
 #define INPUT_TIMEOUT_MS 10
 
-#include <ncurses.h>
+#define PAIR_RED 1
+#define PAIR_BLUE 2
+#define PAIR_NEUTRAL 3
+#define PAIR_ASSASSIN 4
 
-#define INPUT_HEIGHT 3
+// Windows for the three panes
+static WINDOW* boardWin = NULL;
+static WINDOW* chatWin = NULL;
+static WINDOW* inputWin = NULL;
+static int chatRow = 1;
+static bool colorsReady = false;
 
-int main() {
+// A lock to protect the entire UI
+pthread_mutexattr_t ui_lock_attr;
+pthread_mutex_t ui_lock;
+
+// The callback function to run on new input
+static input_callback_t input_callback;
+
+// When true, the UI should continue running
+bool ui_running = false;
+
+static void initBoardColors(void) {
+  if (colorsReady || !has_colors()) {
+    return;
+  }
+  start_color();
+  use_default_colors();
+  init_pair(PAIR_RED, COLOR_RED, -1);
+  init_pair(PAIR_BLUE, COLOR_BLUE, -1);
+  init_pair(PAIR_NEUTRAL, COLOR_WHITE, -1);
+  init_pair(PAIR_ASSASSIN, COLOR_BLACK, COLOR_RED);
+  colorsReady = true;
+}
+
+static short pickTileColor(TileIdentity identity) {
+  if (identity == RED) {
+    return PAIR_RED;
+  } else if (identity == BLUE) {
+    return PAIR_BLUE;
+  } else if (identity == ASSASSIN) {
+    return PAIR_ASSASSIN;
+  } else {
+    return PAIR_NEUTRAL;
+  }
+}
+
+static char pickTileTag(TileIdentity identity) {
+  if (identity == RED) {
+    return 'R';
+  } else if (identity == BLUE) {
+    return 'B';
+  } else if (identity == ASSASSIN) {
+    return 'A';
+  } else {
+    return 'N';
+  }
+}
+
+void ui_init(input_callback_t callback) {
   initscr();  // Initialize ncurses
   cbreak();   // Disable line buffering
+  noecho();
+  curs_set(1);
+  timeout(INPUT_TIMEOUT_MS);
+  keypad(stdscr, TRUE);
+  initBoardColors();
 
   int rows, cols;
   getmaxyx(stdscr, rows, cols);  // Get terminal size
 
-  int left_width = cols / 2;
-  int right_width = cols - left_width;
-  int chat_height = rows - INPUT_HEIGHT;
+  int leftWidth = cols / 2;
+  int rightWidth = cols - leftWidth;
+  int chatHeight = rows - INPUT_HEIGHT;
 
   // left window
-  WINDOW* board = newwin(rows, left_width, 0, 0);
+  boardWin = newwin(rows, leftWidth, 0, 0);
 
   // upper right window
-  WINDOW* chat = newwin(chat_height, right_width, 0, left_width);
+  chatWin = newwin(chatHeight, rightWidth, 0, leftWidth);
 
   // bottom right window
-  WINDOW* input = newwin(INPUT_HEIGHT, right_width, chat_height, left_width);
+  inputWin = newwin(INPUT_HEIGHT, rightWidth, chatHeight, leftWidth);
 
   // Refresh stdscr once first so it doesn't overwrite sub-windows later
   refresh();
 
   // Draw borders around each window
-  box(board, 0, 0);
-  box(chat, 0, 0);
-  box(input, 0, 0);
+  box(boardWin, 0, 0);
+  box(chatWin, 0, 0);
+  box(inputWin, 0, 0);
 
   // Print text inside each window (coordinates are relative to the window)
-  mvwaddstr(board, 0, 2, " Board ");
-  mvwaddstr(chat, 0, 2, " Chat ");
-  mvwaddstr(input, 0, 2, " Input ");
+  mvwaddstr(boardWin, 0, 2, " Board ");
+  mvwaddstr(chatWin, 0, 2, " Chat ");
+  mvwaddstr(inputWin, 0, 2, " Input ");
+  mvwaddstr(inputWin, 1, 1, "> ");
 
   // Refresh individual windows to display content
-  wrefresh(board);
-  wrefresh(chat);
+  wrefresh(boardWin);
+  wrefresh(chatWin);
+  wrefresh(inputWin);
 
-  // Buffer to hold user's input
-  char message[256];
-  int max_input = right_width - 5;       // leave room for "> " and borders
-  if (max_input > 255) max_input = 255;  // truncate to be safe
+  input_callback = callback;
 
-  // Make typed characters visible
-  echo();
+  pthread_mutexattr_init(&ui_lock_attr);
+  pthread_mutexattr_settype(&ui_lock_attr, PTHREAD_MUTEX_RECURSIVE);
+  pthread_mutex_init(&ui_lock, &ui_lock_attr);
 
-  // Show the cursor
-  curs_set(1);
+  ui_running = true;
+}
 
-  // Prototype typing message, message show up in upper right window
-  int chat_row = 1;
-  while (1) {
-    // mvwhline: Moves the cursor to a specified position in a given window and draws a horizontal
-    // line up to n characters long
-    mvwhline(input, 1, 1, ' ', right_width - 2);
+void ui_set_input(const char* draft) {
+  pthread_mutex_lock(&ui_lock);
 
-    // Write the > to signal to users their input will shown here
-    mvwaddstr(input, 1, 1, "> ");
+  if (ui_running && inputWin != NULL) {
+    int maxRows, maxCols;
+    getmaxyx(inputWin, maxRows, maxCols);
+    (void)maxRows;
 
-    // Refresh individual windows to display content
-    wrefresh(input);
-
-    // wgetnstr: Reads up to n characters from a specified window
-    // into a buffer (str) until a newline, carriage return, or EOF
-    if (wgetnstr(input, message, max_input) == ERR) break;
-    // At this point, safe to say input is copied into message
-
-    // User wants to quit
-    if (strcmp(message, "quit") == 0) break;
-
-    // User don't type anything
-    if (message[0] == '\0') continue;
-
-    // User sent a valid message so put that in the chat window
-    mvwaddstr(chat, chat_row, 1, message);
-    chat_row++;      // increment chat_row so next turn, it draws on the next row
-    wrefresh(chat);  // after drawing, needs to do this
+    mvwhline(inputWin, 1, 1, ' ', maxCols - 2);
+    mvwaddstr(inputWin, 1, 1, "> ");
+    if (draft != NULL && draft[0] != '\0') {
+      mvwprintw(inputWin, 1, 3, "%.*s", maxCols - 5, draft);
+    }
+    wmove(inputWin, 1, 3 + (draft ? (int)strlen(draft) : 0));
+    wrefresh(inputWin);
   }
 
+  pthread_mutex_unlock(&ui_lock);
+}
+
+void ui_display(const char* username, const char* message) {
+  pthread_mutex_lock(&ui_lock);
+
+  if (ui_running && chatWin != NULL) {
+    int maxRows, maxCols;
+    getmaxyx(chatWin, maxRows, maxCols);
+
+    if (chatRow >= maxRows - 1) {
+      werase(chatWin);
+      box(chatWin, 0, 0);
+      mvwaddstr(chatWin, 0, 2, " Chat ");
+      chatRow = 1;
+    }
+
+    mvwprintw(chatWin, chatRow, 1, "%.*s: %.*s",
+              maxCols - 4, username,
+              maxCols - (int)strlen(username) - 4, message);
+    chatRow++;
+    wrefresh(chatWin);
+    wrefresh(inputWin);
+  } else {
+    printf("%s: %s\n", username, message);
+  }
+
+  pthread_mutex_unlock(&ui_lock);
+}
+
+void ui_exit() {
+  pthread_mutex_lock(&ui_lock);
+  ui_running = false;
+
   // Clean up
-  delwin(input);
-  delwin(chat);
-  delwin(board);
+  if (inputWin) delwin(inputWin);
+  if (chatWin) delwin(chatWin);
+  if (boardWin) delwin(boardWin);
   endwin();
-  return 0;
+
+  pthread_mutex_unlock(&ui_lock);
+}
+
+static char pickTileLetter(TileIdentity identity) {
+  if (identity == RED) {
+    return 'R';
+  } else if (identity == BLUE) {
+    return 'B';
+  } else if (identity == ASSASSIN) {
+    return 'A';
+  } else {
+    return 'N';
+  }
+}
+
+void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, const char* clue) {
+  pthread_mutex_lock(&ui_lock);
+
+  if (ui_running && boardWin != NULL) {
+    if (!colorsReady && has_colors()) {
+      start_color();
+      use_default_colors();
+      init_pair(PAIR_RED, COLOR_RED, -1);
+      init_pair(PAIR_BLUE, COLOR_BLUE, -1);
+      init_pair(PAIR_NEUTRAL, COLOR_WHITE, -1);
+      init_pair(PAIR_ASSASSIN, COLOR_BLACK, COLOR_RED);
+      colorsReady = true;
+    }
+
+    int winRows, winCols;
+    getmaxyx(boardWin, winRows, winCols);
+
+    werase(boardWin);
+    box(boardWin, 0, 0);
+    if (isSpymaster) {
+      mvwprintw(boardWin, 0, 2, " Board (Spymaster) ");
+    } else {
+      mvwprintw(boardWin, 0, 2, " Board (Guesser) ");
+    }
+
+    mvwprintw(boardWin, 1, 2, "Turn: %s", activeTeam ? activeTeam : "---");
+    mvwprintw(boardWin, 2, 2, "Clue: %s", clue ? clue : "None");
+
+    int gridTop = 4;
+    int cellH = (winRows - gridTop - 1) / BOARD_SIDE;
+    int cellW = (winCols - 4) / BOARD_SIDE;
+
+    if (game == NULL) {
+      mvwaddstr(boardWin, gridTop, 2, "Waiting for board...");
+    } else if (cellH < 3 || cellW < 6) {
+      mvwaddstr(boardWin, gridTop, 2, "Make window bigger to see board.");
+    } else {
+      for (int r = 0; r < BOARD_SIDE; r++) {
+        for (int c = 0; c < BOARD_SIDE; c++) {
+          int idx = r * BOARD_SIDE + c;
+          Tile tile = game->tiles[idx];
+
+          int top = gridTop + r * cellH;
+          int left = 2 + c * cellW;
+          int boxH = cellH - 1;
+          int boxW = cellW - 1;
+          int bottom = top + boxH - 1;
+          int right = left + boxW - 1;
+
+          bool showTag = tile.revealed || isSpymaster;
+          int colorPair = PAIR_NEUTRAL;
+          char tag = 'N';
+
+          if (showTag) {
+            if (tile.identity == RED) {
+              colorPair = PAIR_RED;
+              tag = 'R';
+            } else if (tile.identity == BLUE) {
+              colorPair = PAIR_BLUE;
+              tag = 'B';
+            } else if (tile.identity == ASSASSIN) {
+              colorPair = PAIR_ASSASSIN;
+              tag = 'A';
+            } else {
+              colorPair = PAIR_NEUTRAL;
+              tag = 'N';
+            }
+          }
+
+          if (showTag) {
+            wattron(boardWin, COLOR_PAIR(colorPair));
+          }
+          if (tile.revealed || (isSpymaster && tile.identity == ASSASSIN)) {
+            wattron(boardWin, A_BOLD);
+          }
+
+          // Draw tile box
+          mvwhline(boardWin, top, left + 1, ACS_HLINE, boxW - 2);
+          mvwhline(boardWin, bottom, left + 1, ACS_HLINE, boxW - 2);
+          mvwvline(boardWin, top + 1, left, ACS_VLINE, boxH - 2);
+          mvwvline(boardWin, top + 1, right, ACS_VLINE, boxH - 2);
+          mvwaddch(boardWin, top, left, ACS_ULCORNER);
+          mvwaddch(boardWin, top, right, ACS_URCORNER);
+          mvwaddch(boardWin, bottom, left, ACS_LLCORNER);
+          mvwaddch(boardWin, bottom, right, ACS_LRCORNER);
+
+          // Card number and optional role tag
+          mvwprintw(boardWin, top, left + 1, "%02d", idx + 1);
+          if (showTag) {
+            mvwprintw(boardWin, top, right - 3, "[%c]", tag);
+          }
+
+          // Word in the middle of the box
+          int maxWordLen = boxW - 2;
+          if (maxWordLen < 1) {
+            maxWordLen = 1;
+          }
+          char wordBuf[MAX_WORD_LENGTH + 1];
+          snprintf(wordBuf, sizeof(wordBuf), "%.*s", maxWordLen, tile.word ? tile.word : "???");
+
+          int textRow = top + boxH / 2;
+          int textCol = left + 1 + (maxWordLen - (int)strlen(wordBuf)) / 2;
+          if (textCol < left + 1) {
+            textCol = left + 1;
+          }
+
+          if (tile.revealed) {
+            wattron(boardWin, A_UNDERLINE);
+          }
+          mvwaddstr(boardWin, textRow, textCol, wordBuf);
+          if (tile.revealed) {
+            wattroff(boardWin, A_UNDERLINE);
+          }
+
+          wattroff(boardWin, A_BOLD);
+          if (showTag) {
+            wattroff(boardWin, COLOR_PAIR(colorPair));
+          }
+        }
+      }
+    }
+
+    wrefresh(boardWin);
+    wrefresh(inputWin);
+  }
+
+  pthread_mutex_unlock(&ui_lock);
 }
 
 // // The ncurses forms code is loosely based on the first example at
 // // http://tldp.org/HOWTO/NCURSES-Programming-HOWTO/forms.html
-
+//
 // // The fields array for the display form
 // FIELD* display_fields[2];
-
+//
 // // The form that holds the display field
 // FORM* display_form;
-
+//
 // // The fields array for the input form
 // FIELD* input_fields[2];
-
+//
 // // The form that holds the input field
 // FORM* input_form;
-
+//
 // // The handle for the UI thread
 // pthread_t ui_thread;
-
-// // A lock to protect the entire UI
-// pthread_mutexattr_t ui_lock_attr;
-// pthread_mutex_t ui_lock;
-
-// // The callback function to run on new input
-// static input_callback_t input_callback;
-
-// // When true, the UI should continue running
-// bool ui_running = false;
-
-// /**
-//  * Initialize the user interface and set up a callback function that should be
-//  * called every time there is a new message to send.
-//  *
-//  * \param callback  A function that should run every time there is new input.
-//  *                  The string passed to the callback should be copied if you
-//  *                  need to retain it after the callback function returns.
-//  */
-// void ui_init(input_callback_t callback) {
-//   // Initialize curses
-//   initscr();
-//   cbreak();
-//   noecho();
-//   curs_set(0);
-//   timeout(INPUT_TIMEOUT_MS);
-//   keypad(stdscr, TRUE);
-
-//   // Get the number of rows and columns in the terminal display
-//   int rows;
-//   int cols;
-//   getmaxyx(stdscr, rows, cols);  // This uses a macro to modify rows and cols
-
-//   // Calculate the height of the display field
-//   int display_height = rows - INPUT_HEIGHT - 1;
-
-//   // Create the larger message display window
-//   // height, width, start row, start col, overflow buffer lines, buffers
-//   display_fields[0] = new_field(display_height, cols, 0, 0, 0, 0);
-//   display_fields[1] = NULL;
-
-//   // Create the input field
-//   input_fields[0] = new_field(INPUT_HEIGHT, cols, display_height + 1, 0, 0, 0);
-//   input_fields[1] = NULL;
-
-//   // Grow the display field buffer as needed
-//   field_opts_off(display_fields[0], O_STATIC);
-
-//   // Don't advance to the next field automatically when using the input field
-//   field_opts_off(input_fields[0], O_AUTOSKIP);
-
-//   // Turn off word wrap (nice, but causes other problems)
-//   field_opts_off(input_fields[0], O_WRAP);
-//   field_opts_off(display_fields[0], O_WRAP);
-
-//   // Create the forms
-//   display_form = new_form(display_fields);
-//   input_form = new_form(input_fields);
-
-//   // Display the forms
-//   post_form(display_form);
-//   post_form(input_form);
-//   refresh();
-
-//   // Draw a horizontal split
-//   for (int i = 0; i < cols; i++) {
-//     mvprintw(display_height, i, "-");
-//   }
-
-//   // Update the display
-//   refresh();
-
-//   // Save the callback function
-//   input_callback = callback;
-
-//   // Initialize the UI lock
-//   pthread_mutexattr_init(&ui_lock_attr);
-//   pthread_mutexattr_settype(&ui_lock_attr, PTHREAD_MUTEX_RECURSIVE);
-//   pthread_mutex_init(&ui_lock, &ui_lock_attr);
-
-//   // Running
-//   ui_running = true;
-// }
-
+//
 // void lobby_ui() {
-
+//
 // }
-
+//
 // /**
 //  * Run the main UI loop. This function will only return the UI is exiting.
 //  */
@@ -215,62 +356,62 @@ int main() {
 //   while (ui_running) {
 //     // Get a character
 //     int ch = getch();
-
+//
 //     // If there was no character, try again
 //     if (ch == -1) continue;
-
+//
 //     // There was some character. Lock the UI
 //     pthread_mutex_lock(&ui_lock);
-
+//
 //     // Handle input
 //     if (ch == KEY_BACKSPACE || ch == KEY_DC || ch == 127) {
 //       // Delete the last character when the user presses backspace
 //       form_driver(input_form, REQ_DEL_PREV);
-
+//
 //     } else if (ch == KEY_ENTER || ch == '\n') {
 //       // When the user presses enter, report new input
-
+//
 //       // Shift to the "next" field (same field) to update the buffer
 //       form_driver(input_form, REQ_NEXT_FIELD);
-
+//
 //       // Get a pointer to the start of the input buffer
 //       char* buffer = field_buffer(input_fields[0], 0);
-
+//
 //       // Get a pointer to the end of the input buffer
 //       char* buffer_end = buffer + strlen(buffer) - 1;
-
+//
 //       // Seek backward until we find a non-space character in the buffer
 //       while (buffer_end[-1] == ' ' && buffer_end >= buffer) {
 //         buffer_end--;
 //       }
-
+//
 //       // Compute the length of the input buffer
 //       int buffer_len = buffer_end - buffer;
-
+//
 //       // If there's a message, handle it
 //       if (buffer_len > 0) {
 //         // Copy the message string out so it can be null-terminated
 //         char message[buffer_len + 1];
 //         memcpy(message, buffer, buffer_len);
 //         message[buffer_len] = '\0';
-
+//
 //         // Run the callback function provided to ui_init
 //         input_callback(message);
-
+//
 //         // Clear the input field, but only if the UI didn't exit
 //         if (ui_running) form_driver(input_form, REQ_CLR_FIELD);
 //       }
-
+//
 //     } else {
 //       // Report normal input characters to the input field
 //       form_driver(input_form, ch);
 //     }
-
+//
 //     // Unlock the UI
 //     pthread_mutex_unlock(&ui_lock);
 //   }
 // }
-
+//
 // /**
 //  * Add a new message to the user interface's display pane.
 //  *
@@ -284,12 +425,12 @@ int main() {
 // void ui_display(const char* username, const char* message) {
 //   // Lock the UI
 //   pthread_mutex_lock(&ui_lock);
-
+//
 //   // Don't do anything if the UI is not running
 //   if (ui_running) {
 //     // Add a newline
 //     form_driver(display_form, REQ_NEW_LINE);
-
+//
 //     // Display the username
 //     const char* c = username;
 //     while (*c != '\0') {
@@ -298,7 +439,7 @@ int main() {
 //     }
 //     form_driver(display_form, ':');
 //     form_driver(display_form, ' ');
-
+//
 //     // Copy the message over to the display field
 //     c = message;
 //     while (*c != '\0') {
@@ -308,21 +449,21 @@ int main() {
 //   } else {
 //     printf("%s: %s\n", username, message);
 //   }
-
+//
 //   // Unlock the UI
 //   pthread_mutex_unlock(&ui_lock);
 // }
-
+//
 // /**
 //  * Stop the user interface and clean up.
 //  */
 // void ui_exit() {
 //   // Block access to the UI
 //   pthread_mutex_lock(&ui_lock);
-
+//
 //   // The UI is not running
 //   ui_running = false;
-
+//
 //   // Clean up
 //   unpost_form(display_form);
 //   unpost_form(input_form);
@@ -331,7 +472,7 @@ int main() {
 //   free_field(display_fields[0]);
 //   free_field(input_fields[0]);
 //   endwin();
-
+//
 //   // Unlock the UI
 //   pthread_mutex_unlock(&ui_lock);
 // }

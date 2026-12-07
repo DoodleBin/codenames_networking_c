@@ -1,5 +1,7 @@
 #if !defined(UI_H)
 #define UI_H
+#include <stdbool.h>
+#include "game.h"
 
 /**
  * The type of a callback function run by the user interface every time there is
@@ -18,6 +20,13 @@ typedef void (*input_callback_t)(const char*);
  *                  need to retain it after the callback function returns.
  */
 void ui_init(input_callback_t callback);
+
+/**
+ * Update the live draft text shown in the input pane.
+ *
+ * \param draft  Current in-progress input line (may be NULL or empty).
+ */
+void ui_set_input(const char* draft);
 
 /**
  * Run the main UI loop. This function will only return the UI is exiting.
@@ -40,5 +49,10 @@ void ui_display(const char* username, const char* message);
  * Stop the user interface and clean up.
  */
 void ui_exit();
+
+/**
+ * Draw the 5x5 board in the left pane.
+ */
+void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, const char* clue);
 
 #endif

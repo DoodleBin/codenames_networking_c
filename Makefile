@@ -1,9 +1,9 @@
 CC := clang
 CFLAGS := -g -Wall -Werror -Wno-unused-function -Wno-unused-variable
 
-CLIENT_SRCS := src/client.c src/board-ui.c src/message.c
+CLIENT_SRCS := src/client.c src/board-ui.c src/message.c src/game.c
 SERVER_SRCS := src/server.c src/message.c src/game.c
-SHARED_HEADERS := src/message.h src/socket.h
+SHARED_HEADERS := src/message.h src/socket.h src/game.h
 
 all: format
 	$(MAKE) client server
