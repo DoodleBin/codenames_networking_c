@@ -14,6 +14,9 @@
  */
 typedef enum { RED, BLUE, NEUTRAL, ASSASSIN } TileIdentity;
 
+typedef enum { WAITING_FOR_CLUE, GUESSING } TurnPhase;
+typedef enum { SPYMASTER, GUESSER } PlayerRole;
+
 /**
  * The type of a tile on the board game
  */
@@ -32,6 +35,14 @@ typedef struct {
 typedef struct {
   /*A flat array of BOARD_WORDS number of tiles*/
   Tile tiles[BOARD_WORDS];
+  /*RED or BLUE*/
+  TileIdentity active_team;
+  /*Waiting for clue or guessing*/
+  TurnPhase phase;
+  /*Store clue*/
+  char clue[MAX_WORD_LENGTH + 1];
+  /*How many guesses left*/
+  int guesses_left;
 } Game;
 
 /**
@@ -43,16 +54,6 @@ typedef struct {
   /*How many are we storing*/
   size_t count;
 } WordBank;
-
-/**
- * Main function to initialize a game play
- *
- * \param game Pointer to the current game
- * \param bank Pointer to the current word bank being used
- *
- * \return true if successfully init the game; false otherwise.
- */
-bool game_init(Game* game, const WordBank* bank);
 
 /**
  * Helper function to read a txt file from path and store into a word bank.
@@ -93,5 +94,18 @@ bool game_init(Game* game, const WordBank* bank);
  * \return true if successfully revealed tile; false otherwise.
  */
 bool game_reveal_tile(Game* game, int tile_number);
+
+/**
+ * Give a clue in a game
+ *
+ * \param game Pointer to the current game
+ * \param team RED or BLUE
+ * \param role Spymaster or guesser
+ * \param clue String constant for the word in the clue given
+ * \param count Number in the clue given
+ *
+ * \return true if successfully gave clue; false otherwise
+ */
+bool game_give_clue(Game* game, TileIdentity team, PlayerRole role, const char* clue, int count);
 
 #endif

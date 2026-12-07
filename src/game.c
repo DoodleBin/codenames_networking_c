@@ -128,7 +128,7 @@ bool game_init(Game* game, const WordBank* bank) {
   // Assign random identities
   // 9 red, 8 blue, 7 neutral, and 1 assassin
   for (size_t i = 0; i < BOARD_WORDS; i++) {
-    // Pick one of the remaining identities and move it into position i.
+    // Pick one of the remaining identities and move it into position i
     size_t j = i + (size_t)rand() % (BOARD_WORDS - i);
     TileIdentity chosen = identities[j];
     identities[j] = identities[i];
@@ -140,6 +140,11 @@ bool game_init(Game* game, const WordBank* bank) {
     // All tile's revealed should be false
     game->tiles[i].revealed = false;
   }
+
+  game->active_team = RED;
+  game->phase = WAITING_FOR_CLUE;
+  game->clue[0] = '\0';
+  game->guesses_left = 0;
 
   return true;
 }
@@ -159,5 +164,37 @@ bool game_reveal_tile(Game* game, int tile_number) {
   if (tile->revealed) return false;
 
   tile->revealed = true;
+  return true;
+}
+
+/**
+ * Give a clue in a game
+ *
+ * \param game Pointer to the current game
+ * \param team RED or BLUE
+ * \param role Spymaster or guesser
+ * \param clue String constant for the word in the clue given
+ * \param count Number in the clue given
+ *
+ * \return true if successfully gave clue; false otherwise
+ */
+bool game_give_clue(Game* game, TileIdentity team, PlayerRole role, const char* clue, int count) {
+  // Make sure a clue is given during valid time
+  if (game->phase != WAITING_FOR_CLUE) return false;
+  if (team != game->active_team || role != SPYMASTER) return false;
+  if (clue == NULL || count < 1 || count > BOARD_WORDS) return false;
+
+  size_t length = strlen(clue);
+  if (length == 0 || length > MAX_WORD_LENGTH) return false;
+
+  // A clue must be one word
+  for (size_t i = 0; i < length; i++) {
+    if (isspace((unsigned char)clue[i])) return false;
+  }
+
+  // All checks passed, so we can update the turn
+  memcpy(game->clue, clue, length + 1);
+  game->guesses_left = count;
+  game->phase = GUESSING;
   return true;
 }
