@@ -33,7 +33,10 @@ static void handleInput(const char* line) {
   }
 
   if (sockFd >= 0) {
-    if (send_message(sockFd, line) != 0) {
+    // Chat payload: sender name, a newline separator, then the message.
+    char payload[sizeof(playerName) + MAX_LINE];
+    snprintf(payload, sizeof(payload), "%s\n%s", playerName, line);
+    if (send_message(sockFd, payload) != 0) {
       ui_display("system", "Could not send message");
     }
   } else {
@@ -136,7 +139,13 @@ int main(int argc, char* argv[]) {
       MessageStatus status = receive_message(sockFd, &reader);
 
       if (status == MESSAGE_READY) {
-        ui_display(playerName, reader.body);
+        char* separator = strchr(reader.body, '\n');
+        if (separator != NULL) {
+          *separator = '\0';
+          ui_display(reader.body, separator + 1);
+        } else {
+          ui_display("server", reader.body);
+        }
         reader = (MessageReader){0};
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
         ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection."
