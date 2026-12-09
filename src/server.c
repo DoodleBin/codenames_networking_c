@@ -18,6 +18,32 @@ static MessageReader readers[MAX_POLL_FDS];
 static nfds_t fds_length = 1;  // initially, only fds[0] is in use
 
 // Adapted from p2pchat lab
+/**
+ * Send message payload to every sockets with one exclusion.
+ *
+ * \param fds pointer to the array of listening sockets
+ *        index 0 is the listening socket
+ *        index 1, 2, 3,... are the connected peers
+ * \param fds_length how many sockets to go through
+ * \param payload a pointer to the message payload string
+ * \param skip_fd file descriptor to skip (to avoid infinite callback)
+ */
+static void broadcast(struct pollfd* fds, nfds_t fds_length, const char* payload, int skip_fd) {
+  // Start from 1 because 0 is the server, not an actual peer
+  for (nfds_t i = 1; i < fds_length; i++) {
+    int curr_fd = fds[i].fd;
+
+    // Skip disconnected peer or skip_fd (probably the one sending this message)
+    if (curr_fd == -1 || curr_fd == skip_fd) continue;
+
+    // Try to send message
+    if (send_message(curr_fd, payload) == -1) {
+      shutdown(curr_fd, SHUT_RDWR);  // closing socket happen in poll worker
+    }
+  }
+}
+
+// Adapted from p2pchat lab
 static int poll_worker(int server_socket_fd) {
   // Add the server socket to the fds array
   fds[0].fd = server_socket_fd;
@@ -46,11 +72,11 @@ static int poll_worker(int server_socket_fd) {
         if (status == MESSAGE_READY) {
           printf("Client %lu: %s\n", (unsigned long)i, readers[i].body);
 
-          // First milestone: echo the message to the client that sent it
-          if (send_message(fds[i].fd, readers[i].body) == 0) {
-            readers[i] = (MessageReader){0};
-            continue;
-          }
+          // Broadcast to all connected clients, skip no one
+          broadcast(fds, fds_length, readers[i].body, -1);
+
+          readers[i] = (MessageReader){0};
+          continue;
 
           // If reaches here, error
           perror("send_message failed");
