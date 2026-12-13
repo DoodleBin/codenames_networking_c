@@ -116,13 +116,19 @@ static int addNewGameRoom (const WordBank* bank){
  * \param payload a pointer to the message payload string
  * \param skip_fd file descriptor to skip (to avoid infinite callback)
  */
-static void broadcast(struct pollfd* fds, nfds_t fds_length, const char* payload, int skip_fd) {
+static void broadcast(struct pollfd* fds, nfds_t fds_length, const char* payload, int skip_fd, int roomID) {
+  // if the client isn't in any room they're not able to send messages to anyone
+  if (roomID == -1) {
+    return;
+  }
+
   // Start from 1 because 0 is the server, not an actual peer
   for (nfds_t i = 1; i < fds_length; i++) {
     int curr_fd = fds[i].fd;
 
     // Skip disconnected peer or skip_fd (probably the one sending this message)
     if (curr_fd == -1 || curr_fd == skip_fd) continue;
+    if (clientToRoomArray[i] != roomID) continue;
 
     // Try to send message
     if (send_message(curr_fd, payload) == -1) {
@@ -160,8 +166,9 @@ static int poll_worker(int server_socket_fd) {
         if (status == MESSAGE_READY) {
           printf("Client %lu: %s\n", (unsigned long)i, readers[i].body);
 
+          int roomID = clientToRoomArray[i];
           // Broadcast to all connected clients, skip no one
-          broadcast(fds, fds_length, readers[i].body, -1);
+          broadcast(fds, fds_length, readers[i].body, -1, roomID);
 
           readers[i] = (MessageReader){0};
           continue;
@@ -289,7 +296,7 @@ int main(void) {
     //removes the client from the gameroom they're in and reopens that spot
     if (roomID != -1) { // was the client actuall in that room?
       for (int r = 0; r < MAX_ROOMS; r++) {
-        if (lobbyList[r].roomID == roomID) {
+        if (lobbyList[r].roomID == roomID && lobbyList[r].currentPlayers > 0) {
           lobbyList[r].currentPlayers--;
           break;
         }
