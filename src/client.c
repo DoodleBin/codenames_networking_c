@@ -12,17 +12,21 @@
 #include "board-ui.h"
 #include "game.h"
 #include "message.h"
+#include "protocol.h"
 #include "socket.h"
 
 #define MAX_LINE 256
 
 // Acknowledgements:
-// sig_atomic_t : //https://www.cs.wm.edu/~smherwig/courses/csci415-common/signals/sig_atomic/index.html 
-// sigint : // https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in linux 
+// sig_atomic_t :
+// //https://www.cs.wm.edu/~smherwig/courses/csci415-common/signals/sig_atomic/index.html sigint :
+// // https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in
+// linux
 
-static volatile sig_atomic_t keepRunning = 1; // stops the (keepRunning && !done) loop once user presses CTRL + C
-static bool done = false; //signal to exit the main loop when someone types quit
-static int sockFd = -1; // starts in disconnected stats
+static volatile sig_atomic_t keepRunning =
+    1;                     // stops the (keepRunning && !done) loop once user presses CTRL + C
+static bool done = false;  // signal to exit the main loop when someone types quit
+static int sockFd = -1;    // starts in disconnected stats
 static char playerName[64] = "player";
 
 /**
@@ -31,7 +35,7 @@ static char playerName[64] = "player";
  * \param sig Unused signal number passed by the signal handler interface.
  */
 static void handleSigint(int sig) {
-  (void)sig; // necessary so that compiler doesnt throw unused error
+  (void)sig;  // necessary so that compiler doesnt throw unused error
   keepRunning = 0;
 }
 
@@ -42,7 +46,7 @@ static void handleSigint(int sig) {
  */
 static void handleInput(const char* line) {
   if (strcmp(line, "/quit") == 0 || strcmp(line, "quit") == 0) {
-    done = true; // quit, stops the loop
+    done = true;  // quit, stops the loop
     return;
   }
 
@@ -62,12 +66,12 @@ int main(int argc, char* argv[]) {
   char* host = "127.0.0.1";
   unsigned int port = 0;
 
-  //parses the command line arguments into variables
+  // parses the command line arguments into variables
   if (argc >= 3) {
     host = argv[1];
     port = (unsigned int)atoi(argv[2]);
   }
-  //gets the player name from arguments
+  // gets the player name from arguments
   if (argc >= 4 && argv[3][0] != '\0') {
     snprintf(playerName, sizeof(playerName), "%s", argv[3]);
   }
@@ -76,7 +80,6 @@ int main(int argc, char* argv[]) {
   signal(SIGINT, handleSigint);
   // starts up srand so we can choose random cards and such
   srand((unsigned int)time(NULL));
-
 
   // connects to the server port entered
   if (port > 0) {
@@ -94,7 +97,9 @@ int main(int argc, char* argv[]) {
   WordBank bank;
   Game testGame;
 
-  // test board setup - temporary
+  Game serverGame = {0};
+  char boardWords[BOARD_WORDS][MAX_WORD_LENGTH + 1];
+
   if (sockFd < 0) {
     if (!load_words("words/wordlist-eng.txt", &bank)) {
       ui_display("system", "Could not load the word list.");
@@ -112,7 +117,7 @@ int main(int argc, char* argv[]) {
   draft[0] = '\0';
   ui_set_input(draft);
 
-  //sets up the poll array - client waits on both poll and network info
+  // sets up the poll array - client waits on both poll and network info
   struct pollfd fds[2];
   fds[0].fd = STDIN_FILENO;
   fds[0].events = POLLIN;
@@ -165,16 +170,44 @@ int main(int argc, char* argv[]) {
       MessageStatus status = receive_message(sockFd, &reader);
 
       if (status == MESSAGE_READY) {
-        char* separator = strchr(reader.body, '\n'); // new line that separates the name from message
-        if (separator != NULL) {
-          *separator = '\0'; // splits sender name and message text (separator + 1)
-          ui_display(reader.body, separator + 1);
+        // Example header STATE 0 0 0 so we compare the first 6 character, whether is starts with
+        // "STATE " so we parse it as game state instead of chat
+        if (strncmp(reader.body, "STATE ", 6) == 0) {
+          if (parse_game_state(reader.body, &serverGame, boardWords)) {
+            const char* team = serverGame.active_team == RED ? "RED" : "BLUE";
+
+            char clueText[128];
+
+            // Build the clue text
+            if (serverGame.phase == WAITING_FOR_CLUE) {
+              snprintf(clueText, sizeof(clueText), "Waiting for a clue");
+            } else {
+              snprintf(clueText, sizeof(clueText), "%s (%d guesses left)", serverGame.clue,
+                       serverGame.guesses_left);
+            }
+
+            // Pass clue text to ui_draw_board
+            ui_draw_board(&serverGame, false, team, clueText);
+          } else {
+            ui_display("system", "Invalid game state received.");
+          }
         } else {
-          ui_display("server", reader.body);
+          // Chat handling
+          char* separator =
+              strchr(reader.body, '\n');  // new line that separates the name from message
+
+          if (separator != NULL) {
+            *separator = '\0';  // splits sender name and message text (separator + 1)
+            ui_display(reader.body, separator + 1);
+          } else {
+            ui_display("server", reader.body);
+          }
         }
-        reader = (MessageReader){0}; // resets the reader
+
+        reader = (MessageReader){0};  // resets the reader
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
-        ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection.": "Could not receive message.");
+        ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection."
+                                                      : "Could not receive message.");
         close(sockFd);
         sockFd = -1;
         fds[1].fd = -1;

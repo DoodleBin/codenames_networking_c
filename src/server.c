@@ -4,10 +4,12 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "game.h"
 #include "message.h"
+#include "protocol.h"
 #include "socket.h"
 
 #define MAX_CLIENTS 32
@@ -18,8 +20,8 @@
 
 static struct pollfd fds[MAX_POLL_FDS];
 static MessageReader readers[MAX_POLL_FDS];
-static nfds_t fds_length = 1;  // initially, only fds[0] is in use
-int clientToRoomArray[MAX_POLL_FDS]; //stores room id
+static nfds_t fds_length = 1;         // initially, only fds[0] is in use
+int clientToRoomArray[MAX_POLL_FDS];  // stores room id
 
 int nextRoomID = DEFAULT_ROOM_ID;
 
@@ -38,15 +40,15 @@ GameRoom lobbyList[MAX_ROOMS];
 /**
  * Initializes all the client rooms to -1
  */
-static void init_roomAndLobbies (){
-  for (int i = 0; i < MAX_POLL_FDS; i++){
+static void init_roomAndLobbies() {
+  for (int i = 0; i < MAX_POLL_FDS; i++) {
     clientToRoomArray[i] = -1;
-}
-  for (int i = 0; i < MAX_ROOMS; i++){
+  }
+  for (int i = 0; i < MAX_ROOMS; i++) {
     lobbyList[i].active = false;
     lobbyList[i].currentPlayers = 0;
     lobbyList[i].roomID = -1;
-}
+  }
 }
 
 /**
@@ -55,10 +57,10 @@ static void init_roomAndLobbies (){
  * \param room the GameRoom room we want to initialize
  * \param roomID the ID of the new room we want to initialize
  * \param bank Pointer to the current word bank being used
- * 
+ *
  * \return newRoomID if successfully added the game; -1 otherwise.
  */
-static bool init_gameRoom (GameRoom* room, int roomID, const WordBank* bank){
+static bool init_gameRoom(GameRoom* room, int roomID, const WordBank* bank) {
   if (room == NULL || bank == NULL) {
     return false;
   }
@@ -68,7 +70,7 @@ static bool init_gameRoom (GameRoom* room, int roomID, const WordBank* bank){
     room->active = false;
     return false;
   }
-  
+
   room->roomID = roomID;
   room->currentPlayers = 0;
   room->active = true;
@@ -79,14 +81,14 @@ static bool init_gameRoom (GameRoom* room, int roomID, const WordBank* bank){
  * finds free slot in lobby list and adds new game - calls init_gameRoom
  *
  * \param bank Pointer to the current word bank being used
- * 
+ *
  * \return newRoomID if successfully added the game; -1 otherwise.
  */
-static int addNewGameRoom (const WordBank* bank){
+static int addNewGameRoom(const WordBank* bank) {
   bool foundSlot = false;
 
-  for (int i = 0; i < MAX_ROOMS; i++){
-    if (lobbyList[i].roomID == -1){
+  for (int i = 0; i < MAX_ROOMS; i++) {
+    if (lobbyList[i].roomID == -1) {
       nextRoomID++;
       init_gameRoom(&lobbyList[i], nextRoomID, bank);
       foundSlot = true;
@@ -94,7 +96,7 @@ static int addNewGameRoom (const WordBank* bank){
     }
   }
 
-  if (!foundSlot){
+  if (!foundSlot) {
     printf("All the room slots are full!\n");
     return -1;
   }
@@ -118,7 +120,11 @@ static bool moveClientToRoom(int slot, int targetRoomID) {
  * \param payload a pointer to the message payload string
  * \param skip_fd file descriptor to skip (to avoid infinite callback)
  */
-static void broadcast(struct pollfd* fds, nfds_t fds_length, const char* payload, int skip_fd, int roomID) {
+static void broadcast(struct pollfd* fds,
+                      nfds_t fds_length,
+                      const char* payload,
+                      int skip_fd,
+                      int roomID) {
   // if the client isn't in any room they're not able to send messages to anyone
   if (roomID == -1) {
     return;
@@ -139,8 +145,32 @@ static void broadcast(struct pollfd* fds, nfds_t fds_length, const char* payload
   }
 }
 
+/**
+ * Send the current game state to one connected client.
+ *
+ * Formats a guesser's view of the game, then sends it using the
+ * existing length-prefixed message transport. The send can block.
+ *
+ * \param fd   Connected client socket.
+ * \param game Initialized game to send.
+ *
+ * \return 0 if the complete message was sent; -1 if formatting or
+ *         sending failed. errno is preserved from the failed helper.
+ */
+static int send_game_state(int fd, const Game* game) {
+  char payload[MAX_MESSAGE_LENGTH + 1];
+
+  // Build the payload before writing anything to the socket.
+  if (format_game_state(game, payload, sizeof(payload)) == -1) {
+    return -1;
+  }
+
+  // send_message adds the length header and writes the payload.
+  return send_message(fd, payload);
+}
+
 // Adapted from p2pchat lab
-static int poll_worker(int server_socket_fd) {
+static int poll_worker(int server_socket_fd, Game* game) {
   // Add the server socket to the fds array
   fds[0].fd = server_socket_fd;
   fds[0].events = POLLIN;
@@ -233,6 +263,13 @@ static int poll_worker(int server_socket_fd) {
         continue;
       }
 
+      // Send the initial board before registering the connection
+      if (send_game_state(fd, game) == -1) {
+        perror("send_game_state failed");
+        close(fd);
+        continue;
+      }
+
       fds[slot].fd = fd;
       fds[slot].events = POLLIN;
       fds[slot].revents = 0;
@@ -285,18 +322,35 @@ int main(void) {
   }
 
   init_roomAndLobbies();
+
+  // Set random seed based off the current time
+  srand((unsigned int)time(NULL));
+
+  // Once we have rooms, each room should have its own game
   WordBank bank;
-  load_words("words/wordlist-eng.txt", &bank);
+  Game game;
+
+  // Load words
+  if (!load_words("words/wordlist-eng.txt", &bank)) {
+    fprintf(stderr, "Could not load words.\n");
+    return 1;
+  }
+
+  // Initialize a game
+  if (!game_init(&game, &bank)) {
+    fprintf(stderr, "Could not initialize game.\n");
+    return 1;
+  }
+
   init_gameRoom(&lobbyList[0], DEFAULT_ROOM_ID, &bank);
 
-  int result = poll_worker(server_socket_fd);
+  int result = poll_worker(server_socket_fd, &game);
 
   for (nfds_t i = 0; i < fds_length; i++) {
-
     int roomID = clientToRoomArray[i];
 
-    //removes the client from the gameroom they're in and reopens that spot
-    if (roomID != -1) { // was the client actuall in that room?
+    // removes the client from the gameroom they're in and reopens that spot
+    if (roomID != -1) {  // was the client actuall in that room?
       for (int r = 0; r < MAX_ROOMS; r++) {
         if (lobbyList[r].roomID == roomID) {
           lobbyList[r].currentPlayers--;

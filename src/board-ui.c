@@ -98,8 +98,8 @@ static char pickTileTag(TileIdentity identity) {
  * \param callback Callback function invoked when new user input is submitted.
  */
 void ui_init(input_callback_t callback) {
-  initscr();  
-  cbreak();   // Trun off line buffering
+  initscr();
+  cbreak();  // Trun off line buffering
   noecho();
   curs_set(1);
   timeout(INPUT_TIMEOUT_MS);
@@ -276,14 +276,14 @@ void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, c
           int colorPair = PAIR_NEUTRAL;
           char tag = 'N';
 
-          //sets our color and tag for the tile
+          // sets our color and tag for the tile
           if (showTag) {
             colorPair = pickTileColor(tile.identity);
             tag = pickTileTag(tile.identity);
           }
 
-          //turns on the color tag so that we can draw the tile the right way
-          // wattron is part of ncurses, it handles things like bold and colors for a window
+          // turns on the color tag so that we can draw the tile the right way
+          //  wattron is part of ncurses, it handles things like bold and colors for a window
           if (showTag) {
             wattron(boardWin, COLOR_PAIR(colorPair));
           }
@@ -292,7 +292,8 @@ void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, c
             wattron(boardWin, A_BOLD);
           }
 
-          // Draw tile box - the ACS_HLINE things are macros ncurses provides that make it easier to draw lines!
+          // Draw tile box - the ACS_HLINE things are macros ncurses provides that make it easier to
+          // draw lines!
           mvwhline(boardWin, top, left + 1, ACS_HLINE, boxW - 2);
           mvwhline(boardWin, bottom, left + 1, ACS_HLINE, boxW - 2);
           mvwvline(boardWin, top + 1, left, ACS_VLINE, boxH - 2);
@@ -308,7 +309,6 @@ void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, c
             mvwprintw(boardWin, top, right - 3, "[%c]", tag);
           }
 
-          
           int maxWordLen = boxW - 2;
           if (maxWordLen < 1) {
             maxWordLen = 1;
@@ -324,7 +324,8 @@ void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, c
             textCol = left + 1;
           }
 
-          // resets all the styling we had to prevent the styling from this window to go onto other windows
+          // resets all the styling we had to prevent the styling from this window to go onto other
+          // windows
           if (tile.revealed) {
             wattron(boardWin, A_UNDERLINE);
           }
