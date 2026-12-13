@@ -88,10 +88,7 @@ static int addNewGameRoom (const WordBank* bank){
   for (int i = 0; i < MAX_ROOMS; i++){
     if (lobbyList[i].roomID == -1){
       nextRoomID++;
-      if(!init_gameRoom(&lobbyList[i], nextRoomID, bank)){
-        nextRoomID--;
-        return -1;
-      }
+      init_gameRoom(&lobbyList[i], nextRoomID, bank);
       foundSlot = true;
       break;
     }
@@ -103,6 +100,11 @@ static int addNewGameRoom (const WordBank* bank){
   }
 
   return nextRoomID;
+}
+
+static bool moveClientToRoom(int slot, int targetRoomID) {
+  // TODO: write function to move client to specific room
+  return false;
 }
 
 // Adapted from p2pchat lab
@@ -296,7 +298,7 @@ int main(void) {
     //removes the client from the gameroom they're in and reopens that spot
     if (roomID != -1) { // was the client actuall in that room?
       for (int r = 0; r < MAX_ROOMS; r++) {
-        if (lobbyList[r].roomID == roomID && lobbyList[r].currentPlayers > 0) {
+        if (lobbyList[r].roomID == roomID) {
           lobbyList[r].currentPlayers--;
           break;
         }
