@@ -13,46 +13,39 @@
 typedef void (*input_callback_t)(const char*);
 
 /**
- * Initialize the user interface and set up a callback function that should be
- * called every time there is a new message to send.
+ * Initializes ncurses, terminal settings, and board colors.
  *
- * \param callback  A function that should run every time there is new input.
- *                  The string passed to the callback should be copied if you
- *                  need to retain it after the callback function returns.
+ * \param callback Callback function invoked when new user input is submitted.
  */
 void ui_init(input_callback_t callback);
 
 /**
- * Update the live draft text shown in the input pane.
+ * Updates the input line with the current draft text and cursor position.
  *
- * \param draft  Current in-progress input line (may be NULL or empty).
+ * \param draft Current text typed by the user, or NULL/empty for a blank line.
  */
 void ui_set_input(const char* draft);
 
 /**
- * Run the main UI loop. This function will only return the UI is exiting.
- */
-void ui_run();
-
-/**
- * Add a new message to the user interface's display pane.
+ * Displays a chat or status message in the chat pane (or stdout if inactive).
  *
- * \param username  The username that should appear before the message. The UI
- *                  code will copy the string out of message, so it is safe to
- *                  reuse the memory pointed to by message after this function.
- *
- * \param message   The string that should be added to the display pane. As with
- *                  the username, the UI code will copy the string passed in.
+ * \param username Sender or label shown before the colon.
+ * \param message  Message text to display.
  */
 void ui_display(const char* username, const char* message);
 
 /**
- * Stop the user interface and clean up.
+ * Stops the UI, frees ncurses windows, and restores normal terminal mode.
  */
-void ui_exit();
+void ui_exit(void);
 
 /**
- * Draw the 5x5 board in the left pane.
+ * Draws the Codenames board, turn/clue header, and 5x5 tile grid in boardWin.
+ *
+ * \param game        Pointer to the current game state, or NULL if unavailable.
+ * \param isSpymaster True if rendering the spymaster view, false for guesser view.
+ * \param activeTeam  Name of the active team, or NULL if unset.
+ * \param clue        Current clue string, or NULL if no clue is active.
  */
 void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, const char* clue);
 
