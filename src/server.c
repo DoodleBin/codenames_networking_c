@@ -49,6 +49,15 @@ static void init_roomAndLobbies (){
 }
 }
 
+/**
+ * initializes a new game room
+ *
+ * \param room the GameRoom room we want to initialize
+ * \param roomID the ID of the new room we want to initialize
+ * \param bank Pointer to the current word bank being used
+ * 
+ * \return newRoomID if successfully added the game; -1 otherwise.
+ */
 static bool init_gameRoom (GameRoom* room, int roomID, const WordBank* bank){
   if (room == NULL || bank == NULL) {
     return false;
@@ -66,7 +75,13 @@ static bool init_gameRoom (GameRoom* room, int roomID, const WordBank* bank){
   return true;
 }
 
-// finds free slot in lobby list - calls init_gameRoom
+/**
+ * finds free slot in lobby list and adds new game - calls init_gameRoom
+ *
+ * \param bank Pointer to the current word bank being used
+ * 
+ * \return newRoomID if successfully added the game; -1 otherwise.
+ */
 static int addNewGameRoom (const WordBank* bank){
   bool foundSlot = false;
 
@@ -268,11 +283,13 @@ int main(void) {
   int result = poll_worker(server_socket_fd);
 
   for (nfds_t i = 0; i < fds_length; i++) {
+
     int roomID = clientToRoomArray[i];
 
-    if (roomID != -1) {
+    //removes the client from the gameroom they're in and reopens that spot
+    if (roomID != -1) { // was the client actuall in that room?
       for (int r = 0; r < MAX_ROOMS; r++) {
-        if (lobbyList[r].roomID == roomID && lobbyList[r].currentPlayers > 0) {
+        if (lobbyList[r].roomID == roomID) {
           lobbyList[r].currentPlayers--;
           break;
         }
