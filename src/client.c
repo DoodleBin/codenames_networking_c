@@ -16,16 +16,27 @@
 
 #define MAX_LINE 256
 
-static volatile sig_atomic_t keepRunning = 1;
-static bool done = false;
-static int sockFd = -1;
+static volatile sig_atomic_t keepRunning = 1; // stops the (keepRunning && !done) loop once user presses CTRL + C
+static bool done = false; //signal to exit the main loop when someone types quit
+static int sockFd = -1; // starts in disconnected stats
 static char playerName[64] = "player";
 
+/**
+ * Signal handler for SIGINT to stop the main loop - for when someone presses CTRL + C
+ *
+ * \param sig Unused signal number passed by the signal handler interface.
+ */
+// https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in linux
 static void handleSigint(int sig) {
   (void)sig;
   keepRunning = 0;
 }
 
+/**
+ * Handles a submitted line from the input pane.
+ *
+ * \param line text entered by the user.
+ */
 static void handleInput(const char* line) {
   if (strcmp(line, "/quit") == 0 || strcmp(line, "quit") == 0) {
     done = true;
@@ -33,10 +44,10 @@ static void handleInput(const char* line) {
   }
 
   if (sockFd >= 0) {
-    // Chat payload: sender name, a newline separator, then the message.
-    char payload[sizeof(playerName) + MAX_LINE];
-    snprintf(payload, sizeof(payload), "%s\n%s", playerName, line);
-    if (send_message(sockFd, payload) != 0) {
+    // send as "name\nline"
+    char messageAndName[sizeof(playerName) + MAX_LINE];
+    snprintf(messageAndName, sizeof(messageAndName), "%s\n%s", playerName, line);
+    if (send_message(sockFd, messageAndName) != 0) {
       ui_display("system", "Could not send message");
     }
   } else {
@@ -46,19 +57,25 @@ static void handleInput(const char* line) {
 
 int main(int argc, char* argv[]) {
   char* host = "127.0.0.1";
-  unsigned short port = 0;
+  unsigned int port = 0;
 
+  //parses the command line arguments into variables
   if (argc >= 3) {
     host = argv[1];
-    port = (unsigned short)atoi(argv[2]);
+    port = (unsigned int)atoi(argv[2]);
   }
+  //gets the player name from arguments
   if (argc >= 4 && argv[3][0] != '\0') {
     snprintf(playerName, sizeof(playerName), "%s", argv[3]);
   }
 
+  // runs the handleSigint on CTRL+c press
   signal(SIGINT, handleSigint);
+  // starts up srand so we can choose random cards and such
   srand((unsigned int)time(NULL));
 
+
+  // connects to the server port entered
   if (port > 0) {
     sockFd = socket_connect(host, port);
     if (sockFd < 0) {
@@ -67,12 +84,14 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // starts the ui ncurses
   ui_init(handleInput);
 
   // Temporary test board until the server sends game state
   WordBank bank;
   Game testGame;
 
+  // test board setup - temporary
   if (sockFd < 0) {
     if (!load_words("words/wordlist-eng.txt", &bank)) {
       ui_display("system", "Could not load the word list.");
@@ -84,11 +103,13 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  // creates the empty buffer for when the user is typing
   char draft[MAX_LINE];
   size_t draftLen = 0;
   draft[0] = '\0';
   ui_set_input(draft);
 
+  //sets up the poll array - client waits on both poll and network info
   struct pollfd fds[2];
   fds[0].fd = STDIN_FILENO;
   fds[0].events = POLLIN;
@@ -98,6 +119,7 @@ int main(int argc, char* argv[]) {
   MessageReader reader = {0};
 
   while (keepRunning && !done) {
+    // polls every 50ms to look for messages
     int pollRes = poll(fds, (sockFd >= 0) ? 2 : 1, 50);
     if (pollRes < 0) {
       if (errno == EINTR) {
@@ -110,6 +132,7 @@ int main(int argc, char* argv[]) {
     if (fds[0].revents & POLLIN) {
       int ch = getch();
       while (ch != ERR) {
+        // takes a character from the buffer and handles it
         if (ch == KEY_BACKSPACE || ch == KEY_DC || ch == 127 || ch == '\b') {
           if (draftLen > 0) {
             draftLen--;
@@ -134,19 +157,19 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    // Handle incoming messages from the server
+    // Handle incoming messages (socket events like POLLIN POLLHUP or POLLERR) from the server
     if (sockFd >= 0 && (fds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
       MessageStatus status = receive_message(sockFd, &reader);
 
       if (status == MESSAGE_READY) {
-        char* separator = strchr(reader.body, '\n');
+        char* separator = strchr(reader.body, '\n'); // new line that separates the name from message
         if (separator != NULL) {
-          *separator = '\0';
+          *separator = '\0'; // splits sender name and message text (separator + 1)
           ui_display(reader.body, separator + 1);
         } else {
           ui_display("server", reader.body);
         }
-        reader = (MessageReader){0};
+        reader = (MessageReader){0}; // resets the reader
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
         ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection.": "Could not receive message.");
         close(sockFd);
@@ -154,7 +177,6 @@ int main(int argc, char* argv[]) {
         fds[1].fd = -1;
         fds[1].events = 0;
       }
-      // MESSAGE_PENDING: keep the reader and return to poll().
     }
   }
 
