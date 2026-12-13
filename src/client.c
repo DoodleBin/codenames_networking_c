@@ -148,8 +148,7 @@ int main(int argc, char* argv[]) {
         }
         reader = (MessageReader){0};
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
-        ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection."
-                                                      : "Could not receive message.");
+        ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection.": "Could not receive message.");
         close(sockFd);
         sockFd = -1;
         fds[1].fd = -1;

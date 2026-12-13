@@ -35,6 +35,9 @@ static input_callback_t input_callback;
 // When true, the UI should continue running
 bool ui_running = false;
 
+/**
+ * Helper function to initialize ncurses color pairs for the board.
+ */
 static void initBoardColors(void) {
   if (colorsReady || !has_colors()) {
     return;
@@ -48,7 +51,14 @@ static void initBoardColors(void) {
   colorsReady = true;
 }
 
-static short pickTileColor(TileIdentity identity) {
+/**
+ * Helper function to pick the color pair for a tile identity.
+ *
+ * \param identity The identity of the tile (RED, BLUE, NEUTRAL, or ASSASSIN)
+ *
+ * \return The ncurses color pair constant for that tile identity.
+ */
+static int pickTileColor(TileIdentity identity) {
   if (identity == RED) {
     return PAIR_RED;
   } else if (identity == BLUE) {
@@ -60,6 +70,13 @@ static short pickTileColor(TileIdentity identity) {
   }
 }
 
+/**
+ * Helper function to pick the single-character tag for a tile identity.
+ *
+ * \param identity The identity of the tile (RED, BLUE, NEUTRAL, or ASSASSIN)
+ *
+ * \return 'R', 'B', 'A', or 'N' corresponding to the tile identity.
+ */
 static char pickTileTag(TileIdentity identity) {
   if (identity == RED) {
     return 'R';
@@ -72,9 +89,14 @@ static char pickTileTag(TileIdentity identity) {
   }
 }
 
+/**
+ * Initializes ncurses, terminal settings, and board colors.
+ *
+ * \param callback Callback function invoked when new user input is submitted.
+ */
 void ui_init(input_callback_t callback) {
-  initscr();  // Initialize ncurses
-  cbreak();   // Disable line buffering
+  initscr();  
+  cbreak();   // Trun off line buffering
   noecho();
   curs_set(1);
   timeout(INPUT_TIMEOUT_MS);
@@ -82,7 +104,7 @@ void ui_init(input_callback_t callback) {
   initBoardColors();
 
   int rows, cols;
-  getmaxyx(stdscr, rows, cols);  // Get terminal size
+  getmaxyx(stdscr, rows, cols);  // Gives us the terminal size
 
   int leftWidth = cols / 2;
   int rightWidth = cols - leftWidth;
@@ -125,6 +147,11 @@ void ui_init(input_callback_t callback) {
   ui_running = true;
 }
 
+/**
+ * Updates the input line with the current draft text and cursor position.
+ *
+ * \param draft Current text typed by the user, or NULL/empty for a blank line.
+ */
 void ui_set_input(const char* draft) {
   pthread_mutex_lock(&ui_lock);
 
@@ -145,6 +172,12 @@ void ui_set_input(const char* draft) {
   pthread_mutex_unlock(&ui_lock);
 }
 
+/**
+ * Displays a chat or status message in the chat pane (or stdout if inactive).
+ *
+ * \param username Sender or label shown before the colon.
+ * \param message  Message text to display.
+ */
 void ui_display(const char* username, const char* message) {
   pthread_mutex_lock(&ui_lock);
 
@@ -171,6 +204,9 @@ void ui_display(const char* username, const char* message) {
   pthread_mutex_unlock(&ui_lock);
 }
 
+/**
+ * Stops the UI, frees ncurses windows, and restores normal terminal mode.
+ */
 void ui_exit() {
   pthread_mutex_lock(&ui_lock);
   ui_running = false;
@@ -184,18 +220,14 @@ void ui_exit() {
   pthread_mutex_unlock(&ui_lock);
 }
 
-static char pickTileLetter(TileIdentity identity) {
-  if (identity == RED) {
-    return 'R';
-  } else if (identity == BLUE) {
-    return 'B';
-  } else if (identity == ASSASSIN) {
-    return 'A';
-  } else {
-    return 'N';
-  }
-}
-
+/**
+ * Draws the Codenames board, turn/clue header, and 5x5 tile grid in boardWin.
+ *
+ * \param game        Pointer to the current game state, or NULL if unavailable.
+ * \param isSpymaster True if rendering the spymaster view, false for guesser view.
+ * \param activeTeam  Name of the active team, or NULL if unset.
+ * \param clue        Current clue string, or NULL if no clue is active.
+ */
 void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, const char* clue) {
   pthread_mutex_lock(&ui_lock);
 
@@ -245,34 +277,27 @@ void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, c
           int bottom = top + boxH - 1;
           int right = left + boxW - 1;
 
-          bool showTag = tile.revealed || isSpymaster;
+          bool showTag = tile.revealed || isSpymaster == true;
           int colorPair = PAIR_NEUTRAL;
           char tag = 'N';
 
+          //sets our color and tag for the tile
           if (showTag) {
-            if (tile.identity == RED) {
-              colorPair = PAIR_RED;
-              tag = 'R';
-            } else if (tile.identity == BLUE) {
-              colorPair = PAIR_BLUE;
-              tag = 'B';
-            } else if (tile.identity == ASSASSIN) {
-              colorPair = PAIR_ASSASSIN;
-              tag = 'A';
-            } else {
-              colorPair = PAIR_NEUTRAL;
-              tag = 'N';
-            }
+            colorPair = pickTileColor(tile.identity);
+            tag = pickTileTag(tile.identity);
           }
 
+          //turns on the color tag so that we can draw the tile the right way
+          // wattron is part of ncurses, it handles things like bold and colors for a window
           if (showTag) {
             wattron(boardWin, COLOR_PAIR(colorPair));
           }
+          // this just makes the text on the tile bolded if it's been revealed already in the game
           if (tile.revealed || (isSpymaster && tile.identity == ASSASSIN)) {
             wattron(boardWin, A_BOLD);
           }
 
-          // Draw tile box
+          // Draw tile box - the ACS_HLINE things are macros ncurses provides that make it easier to draw lines!
           mvwhline(boardWin, top, left + 1, ACS_HLINE, boxW - 2);
           mvwhline(boardWin, bottom, left + 1, ACS_HLINE, boxW - 2);
           mvwvline(boardWin, top + 1, left, ACS_VLINE, boxH - 2);
@@ -288,20 +313,23 @@ void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, c
             mvwprintw(boardWin, top, right - 3, "[%c]", tag);
           }
 
-          // Word in the middle of the box
+          
           int maxWordLen = boxW - 2;
           if (maxWordLen < 1) {
             maxWordLen = 1;
           }
           char wordBuf[MAX_WORD_LENGTH + 1];
+          // this prints the word in the middle of the box
           snprintf(wordBuf, sizeof(wordBuf), "%.*s", maxWordLen, tile.word ? tile.word : "???");
 
+          // calculations to get the word to appear in the center of each box
           int textRow = top + boxH / 2;
           int textCol = left + 1 + (maxWordLen - (int)strlen(wordBuf)) / 2;
           if (textCol < left + 1) {
             textCol = left + 1;
           }
 
+          // resets all the styling we had to prevent the styling from this window to go onto other windows
           if (tile.revealed) {
             wattron(boardWin, A_UNDERLINE);
           }
@@ -311,9 +339,7 @@ void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, c
           }
 
           wattroff(boardWin, A_BOLD);
-          if (showTag) {
-            wattroff(boardWin, COLOR_PAIR(colorPair));
-          }
+          wattroff(boardWin, COLOR_PAIR(colorPair));
         }
       }
     }
