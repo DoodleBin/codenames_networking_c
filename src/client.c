@@ -16,6 +16,10 @@
 
 #define MAX_LINE 256
 
+// Acknowledgements:
+// sig_atomic_t : //https://www.cs.wm.edu/~smherwig/courses/csci415-common/signals/sig_atomic/index.html 
+// sigint : // https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in linux 
+
 static volatile sig_atomic_t keepRunning = 1; // stops the (keepRunning && !done) loop once user presses CTRL + C
 static bool done = false; //signal to exit the main loop when someone types quit
 static int sockFd = -1; // starts in disconnected stats
@@ -26,9 +30,8 @@ static char playerName[64] = "player";
  *
  * \param sig Unused signal number passed by the signal handler interface.
  */
-// https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in linux
 static void handleSigint(int sig) {
-  (void)sig;
+  (void)sig; // necessary so that compiler doesnt throw unused error
   keepRunning = 0;
 }
 
@@ -39,13 +42,13 @@ static void handleSigint(int sig) {
  */
 static void handleInput(const char* line) {
   if (strcmp(line, "/quit") == 0 || strcmp(line, "quit") == 0) {
-    done = true;
+    done = true; // quit, stops the loop
     return;
   }
 
   if (sockFd >= 0) {
     // send as "name\nline"
-    char messageAndName[sizeof(playerName) + MAX_LINE];
+    char messageAndName[sizeof(playerName) + MAX_LINE + 2];
     snprintf(messageAndName, sizeof(messageAndName), "%s\n%s", playerName, line);
     if (send_message(sockFd, messageAndName) != 0) {
       ui_display("system", "Could not send message");

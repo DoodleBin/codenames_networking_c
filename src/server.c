@@ -12,10 +12,83 @@
 
 #define MAX_CLIENTS 32
 #define MAX_POLL_FDS (MAX_CLIENTS + 1)  // clients plus listening socket
+#define MAX_PER_ROOM 8
+#define MAX_ROOMS 5
+#define DEFAULT_ROOM_ID 0
 
 static struct pollfd fds[MAX_POLL_FDS];
 static MessageReader readers[MAX_POLL_FDS];
 static nfds_t fds_length = 1;  // initially, only fds[0] is in use
+int clientToRoomArray[MAX_POLL_FDS]; //stores room id
+
+int nextRoomID = DEFAULT_ROOM_ID;
+
+/**
+ * The type of a game room
+ */
+typedef struct {
+  int roomID;
+  int currentPlayers;
+  Game game;
+  bool active;
+} GameRoom;
+
+GameRoom lobbyList[MAX_ROOMS];
+
+/**
+ * Initializes all the client rooms to -1
+ */
+static void init_roomAndLobbies (){
+  for (int i = 0; i < MAX_POLL_FDS; i++){
+    clientToRoomArray[i] = -1;
+}
+  for (int i = 0; i < MAX_ROOMS; i++){
+    lobbyList[i].active = false;
+    lobbyList[i].currentPlayers = 0;
+    lobbyList[i].roomID = -1;
+}
+}
+
+static bool init_gameRoom (GameRoom* room, int roomID, const WordBank* bank){
+  if (room == NULL || bank == NULL) {
+    return false;
+  }
+  bool init_error = !game_init(&room->game, bank);
+
+  if (init_error) {
+    room->active = false;
+    return false;
+  }
+  
+  room->roomID = roomID;
+  room->currentPlayers = 0;
+  room->active = true;
+  return true;
+}
+
+// finds free slot in lobby list - calls init_gameRoom
+static int addNewGameRoom (const WordBank* bank){
+  bool foundSlot = false;
+
+  for (int i = 0; i < MAX_ROOMS; i++){
+    if (lobbyList[i].roomID == -1){
+      nextRoomID++;
+      if(!init_gameRoom(&lobbyList[i], nextRoomID, bank)){
+        nextRoomID--;
+        return -1;
+      }
+      foundSlot = true;
+      break;
+    }
+  }
+
+  if (!foundSlot){
+    printf("All the room slots are full!\n");
+    return -1;
+  }
+
+  return nextRoomID;
+}
 
 // Adapted from p2pchat lab
 /**
@@ -78,14 +151,24 @@ static int poll_worker(int server_socket_fd) {
           readers[i] = (MessageReader){0};
           continue;
 
-          // If reaches here, error
-          perror("send_message failed");
         } else if (status == MESSAGE_PENDING) {
           // Keep the partial message and check the next client
           if (!(fds[i].revents & (POLLHUP | POLLERR))) continue;
         } else if (status == MESSAGE_ERROR) {
           perror("receive_message failed");
         }
+      }
+
+      //
+      int roomID = clientToRoomArray[i];
+      if (roomID != -1) {
+        for (int r = 0; r < MAX_ROOMS; r++) {
+          if (lobbyList[r].roomID == roomID && lobbyList[r].currentPlayers > 0) {
+            lobbyList[r].currentPlayers--;
+            break;
+          }
+        }
+        clientToRoomArray[i] = -1;
       }
 
       // The client disconnected, or its socket had an error
@@ -131,6 +214,11 @@ static int poll_worker(int server_socket_fd) {
       fds[slot].revents = 0;
       readers[slot] = (MessageReader){0};
 
+      clientToRoomArray[slot] = DEFAULT_ROOM_ID;
+      if (lobbyList[0].active) {
+        lobbyList[0].currentPlayers++;
+      }
+
       // Only increase the length if we added a slot at the end
       if (slot == fds_length) {
         fds_length++;
@@ -172,9 +260,26 @@ int main(void) {
     return 1;
   }
 
+  init_roomAndLobbies();
+  WordBank bank;
+  load_words("words/wordlist-eng.txt", &bank);
+  init_gameRoom(&lobbyList[0], DEFAULT_ROOM_ID, &bank);
+
   int result = poll_worker(server_socket_fd);
 
   for (nfds_t i = 0; i < fds_length; i++) {
+    int roomID = clientToRoomArray[i];
+
+    if (roomID != -1) {
+      for (int r = 0; r < MAX_ROOMS; r++) {
+        if (lobbyList[r].roomID == roomID && lobbyList[r].currentPlayers > 0) {
+          lobbyList[r].currentPlayers--;
+          break;
+        }
+      }
+      clientToRoomArray[i] = -1;
+    }
+
     if (fds[i].fd != -1) close(fds[i].fd);
   }
 
