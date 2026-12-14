@@ -198,6 +198,9 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
               send_message(fds[i].fd, response);
               send_game_state(fds[i].fd, &room->game);
               send_player_assignment(fds[i].fd, room, i);
+
+            } else {
+              send_message(fds[i].fd, "Room does not exist or is full.");
             }
 
             // Client wants to see all the existing rooms
