@@ -16,6 +16,10 @@
 #include "room.h"
 #include "socket.h"
 
+#define KEY_PREFIX "KEY:"
+#define KEY_PREFIX_LENGTH (sizeof(KEY_PREFIX) - 1)
+#define KEY_PAYLOAD_SIZE (KEY_PREFIX_LENGTH + BOARD_WORDS + 1)
+
 static struct pollfd fds[MAX_POLL_FDS];
 static MessageReader readers[MAX_POLL_FDS];
 static nfds_t fds_length = 1;  // initially, only fds[0] is in use
@@ -79,6 +83,27 @@ static int send_game_state(int fd, const Game* game) {
   return send_message(fd, payload);
 }
 
+// example message KEY:0310120021210201201201020
+// see mapping in game.h enum
+static int send_spymaster_key(int fd, const Game* game) {
+  char payload[KEY_PAYLOAD_SIZE];
+
+  memcpy(payload, KEY_PREFIX, KEY_PREFIX_LENGTH);
+
+  for (int i = 0; i < BOARD_WORDS; i++) {
+    // Convert integer identity to its corresponding character
+    payload[KEY_PREFIX_LENGTH + i] =
+        '0' + game->tiles[i].identity;  // because raw int 0 is null term
+  }
+
+  payload[KEY_PREFIX_LENGTH + BOARD_WORDS] = '\0';
+
+  // for testing server side
+  printf("Sending spymaster key to fd %d: %s\n", fd, payload);
+
+  return send_message(fd, payload);
+}
+
 /**
  * Send the player team and role to a specific connected client.
  * This is a to simply send a text on the UI to announce "You are the Red Spymaster", etc.
@@ -106,7 +131,14 @@ static int send_player_assignment(int fd, const GameRoom* room, int client_slot)
            role == SPYMASTER ? "spymaster" : "guesser");
 
   // Send to the client of this player so they know who they are
-  return send_message(fd, response);
+  if (send_message(fd, response) == -1) return -1;
+
+  // Only spymasters receive the secret key
+  if (role == SPYMASTER) {
+    return send_spymaster_key(fd, &room->game);
+  }
+
+  return 0;
 }
 
 // Adapted from p2pchat lab

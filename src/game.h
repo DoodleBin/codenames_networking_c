@@ -12,7 +12,7 @@
 /**
  * Tile's identity or answer key.
  */
-typedef enum { RED, BLUE, NEUTRAL, ASSASSIN } TileIdentity;
+typedef enum { RED = 0, BLUE = 1, NEUTRAL = 2, ASSASSIN = 3 } TileIdentity;
 
 typedef enum { WAITING_FOR_CLUE, GUESSING } TurnPhase;
 typedef enum { SPYMASTER, GUESSER } PlayerRole;
