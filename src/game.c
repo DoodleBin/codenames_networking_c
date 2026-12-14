@@ -208,3 +208,20 @@ bool game_give_clue(Game* game, TileIdentity team, PlayerRole role, const char* 
   game->phase = GUESSING;
   return true;
 }
+
+/**
+ * End the current turn and switch to the opposing team.
+ *
+ * \param game Pointer to the current game.
+ */
+static void game_end_turn(Game* game) {
+  // Switch the active team
+  game->active_team = game->active_team == RED ? BLUE : RED;
+
+  // Reset the current clue and guess allowance
+  game->clue[0] = '\0';
+  game->guesses_left = 0;
+
+  // Wait for the next spymaster to give a clue
+  game->phase = WAITING_FOR_CLUE;
+}

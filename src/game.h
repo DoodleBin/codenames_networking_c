@@ -116,4 +116,11 @@ bool game_reveal_tile(Game* game, int tile_number);
  */
 bool game_give_clue(Game* game, TileIdentity team, PlayerRole role, const char* clue, int count);
 
+/**
+ * End the current turn and switch to the opposing team.
+ *
+ * \param game Pointer to the current game.
+ */
+static void game_end_turn(Game* game);
+
 #endif
