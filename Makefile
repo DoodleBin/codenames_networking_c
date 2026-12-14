@@ -2,7 +2,7 @@ CC := clang
 CFLAGS := -g -Wall -Werror -Wno-unused-function -Wno-unused-variable
 
 CLIENT_SRCS := src/client.c src/board-ui.c src/message.c src/game.c src/protocol.c
-SERVER_SRCS := src/server.c src/message.c src/game.c src/protocol.c
+SERVER_SRCS := src/server.c src/room.c src/message.c src/game.c src/protocol.c
 SHARED_HEADERS := src/message.h src/socket.h src/game.h src/protocol.h
 
 all: format
@@ -11,7 +11,7 @@ all: format
 client: $(CLIENT_SRCS) src/board-ui.h $(SHARED_HEADERS)
 	$(CC) $(CFLAGS) -o $@ $(CLIENT_SRCS) -lncurses
 
-server: $(SERVER_SRCS) $(SHARED_HEADERS)
+server: $(SERVER_SRCS) src/room.h $(SHARED_HEADERS)
 	$(CC) $(CFLAGS) -o $@ $(SERVER_SRCS)
 
 clean:
