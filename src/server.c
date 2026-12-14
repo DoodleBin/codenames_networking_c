@@ -400,6 +400,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
           fds[slot].fd = -1;
           continue;
         }
+        send_message(fd, "Type: create, join <room number>, rooms");
       } else {
         // Allow the client to create or join another room
         send_message(fd, "Default room is full.");
