@@ -162,6 +162,8 @@ bool game_init(Game* game, const WordBank* bank) {
 /**
  * Reveal a tile in a game
  *
+ * TODO: make this static
+ *
  * \param game Pointer to the current game
  * \param tile_number Represents the tile the player chose
  *
@@ -224,4 +226,55 @@ static void game_end_turn(Game* game) {
 
   // Wait for the next spymaster to give a clue
   game->phase = WAITING_FOR_CLUE;
+}
+
+/**
+ * Process a player's guess and update the game state.
+ *
+ * \param game Pointer to the current game.
+ * \param team Team of the player making the guess.
+ * \param role Role of the player making the guess.
+ * \param tile_number Tile number chosen by the player (1-25).
+ *
+ * \return true if the guess was accepted; false otherwise.
+ */
+bool game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number) {
+  // Make sure the player is allowed to guess
+  if (game->phase != GUESSING) return false;
+  if (team != game->active_team || role != GUESSER) return false;
+  if (game->guesses_left <= 0) return false;
+
+  // Validate and reveal the chosen tile
+  if (!game_reveal_tile(game, tile_number)) return false;
+
+  Tile* tile = &game->tiles[tile_number - 1];
+  game->guesses_left--;
+
+  // Revealing the assassin immediately loses the game
+  if (tile->identity == ASSASSIN) {
+    game->winner = team == RED ? BLUE : RED;
+    game->phase = GAME_OVER;
+    return true;
+  }
+
+  // Update the number of remaining words for either team
+  if (tile->identity == RED) {
+    game->red_remaining--;
+  } else if (tile->identity == BLUE) {
+    game->blue_remaining--;
+  }
+
+  // Check if either team has won
+  if (game->red_remaining == 0 || game->blue_remaining == 0) {
+    game->winner = game->red_remaining == 0 ? RED : BLUE;
+    game->phase = GAME_OVER;
+    return true;
+  }
+
+  // End the turn if the guess was incorrect or no guesses remain
+  if (tile->identity != team || game->guesses_left == 0) {
+    game_end_turn(game);
+  }
+
+  return true;
 }
