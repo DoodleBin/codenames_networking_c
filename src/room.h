@@ -13,21 +13,21 @@
  * The type of a game room
  */
 typedef struct {
-  int roomID;
-  int currentPlayers;
+  int room_id;
+  int current_players_count;
   int slots[MAX_PER_ROOM];  // store client slot ids; -1 for empty slot
   Game game;
   bool active;
 } GameRoom;
 
-extern int clientToRoomArray[MAX_POLL_FDS];
-extern GameRoom lobbyList[MAX_ROOMS];
+extern int client_to_room_array[MAX_POLL_FDS];
+extern GameRoom lobby[MAX_ROOMS];
 
-void init_roomAndLobbies();
-GameRoom* findRoom(int roomID);
-bool init_gameRoom(GameRoom* room, int roomID, const WordBank* bank);
-int addNewGameRoom(const WordBank* bank);
-bool moveClientToRoom(int slot, int targetRoomID);
-void removeClientFromRoom(GameRoom* room, int clientSlot);
+void init_rooms_and_lobby();
+GameRoom* find_room_by_id(int room_id);
+bool init_game_room(GameRoom* room, int room_id, const WordBank* bank);
+int add_new_game_room(const WordBank* bank);
+bool move_client_to_room(int slot, int targetRoomID);
+void remove_client_from_room(GameRoom* room, int clientSlot);
 
 #endif

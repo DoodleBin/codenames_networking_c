@@ -22,11 +22,11 @@
 #define PAIR_ASSASSIN 4
 
 // Windows for the three panes
-static WINDOW* boardWin = NULL;
-static WINDOW* chatWin = NULL;
-static WINDOW* inputWin = NULL;
-static int chatRow = 1;
-static bool colorsReady = false;
+static WINDOW* board_win = NULL;
+static WINDOW* chat_win = NULL;
+static WINDOW* input_win = NULL;
+static int chat_row = 1;
+static bool are_colors_ready = false;
 
 // A lock to protect the entire UI
 pthread_mutexattr_t ui_lock_attr;
@@ -41,8 +41,8 @@ bool ui_running = false;
 /**
  * Helper function to initialize ncurses color pairs for the board.
  */
-static void initBoardColors(void) {
-  if (colorsReady || !has_colors()) {
+static void init_board_colors(void) {
+  if (are_colors_ready || !has_colors()) {
     return;
   }
   start_color();
@@ -51,7 +51,7 @@ static void initBoardColors(void) {
   init_pair(PAIR_BLUE, COLOR_BLUE, -1);
   init_pair(PAIR_NEUTRAL, COLOR_WHITE, -1);
   init_pair(PAIR_ASSASSIN, COLOR_BLACK, COLOR_RED);
-  colorsReady = true;
+  are_colors_ready = true;
 }
 
 /**
@@ -61,7 +61,7 @@ static void initBoardColors(void) {
  *
  * \return The ncurses color pair constant for that tile identity.
  */
-static int pickTileColor(TileIdentity identity) {
+static int pick_tile_color(TileIdentity identity) {
   if (identity == RED) {
     return PAIR_RED;
   } else if (identity == BLUE) {
@@ -80,7 +80,7 @@ static int pickTileColor(TileIdentity identity) {
  *
  * \return 'R', 'B', 'A', or 'N' corresponding to the tile identity.
  */
-static char pickTileTag(TileIdentity identity) {
+static char pick_tile_tag(TileIdentity identity) {
   if (identity == RED) {
     return 'R';
   } else if (identity == BLUE) {
@@ -104,42 +104,42 @@ void ui_init(input_callback_t callback) {
   curs_set(1);
   timeout(INPUT_TIMEOUT_MS);
   keypad(stdscr, TRUE);
-  initBoardColors();
+  init_board_colors();
 
   int rows, cols;
   getmaxyx(stdscr, rows, cols);  // Gives us the terminal size
 
-  int leftWidth = cols / 2;
-  int rightWidth = cols - leftWidth;
-  int chatHeight = rows - INPUT_HEIGHT;
+  int left_width = cols / 2;
+  int right_width = cols - left_width;
+  int chat_height = rows - INPUT_HEIGHT;
 
   // left window
-  boardWin = newwin(rows, leftWidth, 0, 0);
+  board_win = newwin(rows, left_width, 0, 0);
 
   // upper right window
-  chatWin = newwin(chatHeight, rightWidth, 0, leftWidth);
+  chat_win = newwin(chat_height, right_width, 0, left_width);
 
   // bottom right window
-  inputWin = newwin(INPUT_HEIGHT, rightWidth, chatHeight, leftWidth);
+  input_win = newwin(INPUT_HEIGHT, right_width, chat_height, left_width);
 
   // Refresh stdscr once first so it doesn't overwrite sub-windows later
   refresh();
 
   // Draw borders around each window
-  box(boardWin, 0, 0);
-  box(chatWin, 0, 0);
-  box(inputWin, 0, 0);
+  box(board_win, 0, 0);
+  box(chat_win, 0, 0);
+  box(input_win, 0, 0);
 
   // Print text inside each window (coordinates are relative to the window)
-  mvwaddstr(boardWin, 0, 2, " Board ");
-  mvwaddstr(chatWin, 0, 2, " Chat ");
-  mvwaddstr(inputWin, 0, 2, " Input ");
-  mvwaddstr(inputWin, 1, 1, "> ");
+  mvwaddstr(board_win, 0, 2, " Board ");
+  mvwaddstr(chat_win, 0, 2, " Chat ");
+  mvwaddstr(input_win, 0, 2, " Input ");
+  mvwaddstr(input_win, 1, 1, "> ");
 
   // Refresh individual windows to display content
-  wrefresh(boardWin);
-  wrefresh(chatWin);
-  wrefresh(inputWin);
+  wrefresh(board_win);
+  wrefresh(chat_win);
+  wrefresh(input_win);
 
   input_callback = callback;
 
@@ -158,18 +158,18 @@ void ui_init(input_callback_t callback) {
 void ui_set_input(const char* draft) {
   pthread_mutex_lock(&ui_lock);
 
-  if (ui_running && inputWin != NULL) {
+  if (ui_running && input_win != NULL) {
     int maxRows, maxCols;
-    getmaxyx(inputWin, maxRows, maxCols);
+    getmaxyx(input_win, maxRows, maxCols);
     (void)maxRows;
 
-    mvwhline(inputWin, 1, 1, ' ', maxCols - 2);
-    mvwaddstr(inputWin, 1, 1, "> ");
+    mvwhline(input_win, 1, 1, ' ', maxCols - 2);
+    mvwaddstr(input_win, 1, 1, "> ");
     if (draft != NULL && draft[0] != '\0') {
-      mvwprintw(inputWin, 1, 3, "%.*s", maxCols - 5, draft);
+      mvwprintw(input_win, 1, 3, "%.*s", maxCols - 5, draft);
     }
-    wmove(inputWin, 1, 3 + (draft ? (int)strlen(draft) : 0));
-    wrefresh(inputWin);
+    wmove(input_win, 1, 3 + (draft ? (int)strlen(draft) : 0));
+    wrefresh(input_win);
   }
 
   pthread_mutex_unlock(&ui_lock);
@@ -184,22 +184,22 @@ void ui_set_input(const char* draft) {
 void ui_display(const char* username, const char* message) {
   pthread_mutex_lock(&ui_lock);
 
-  if (ui_running && chatWin != NULL) {
+  if (ui_running && chat_win != NULL) {
     int maxRows, maxCols;
-    getmaxyx(chatWin, maxRows, maxCols);
+    getmaxyx(chat_win, maxRows, maxCols);
 
-    if (chatRow >= maxRows - 1) {
-      werase(chatWin);
-      box(chatWin, 0, 0);
-      mvwaddstr(chatWin, 0, 2, " Chat ");
-      chatRow = 1;
+    if (chat_row >= maxRows - 1) {
+      werase(chat_win);
+      box(chat_win, 0, 0);
+      mvwaddstr(chat_win, 0, 2, " Chat ");
+      chat_row = 1;
     }
 
-    mvwprintw(chatWin, chatRow, 1, "%.*s: %.*s", maxCols - 4, username,
+    mvwprintw(chat_win, chat_row, 1, "%.*s: %.*s", maxCols - 4, username,
               maxCols - (int)strlen(username) - 4, message);
-    chatRow++;
-    wrefresh(chatWin);
-    wrefresh(inputWin);
+    chat_row++;
+    wrefresh(chat_win);
+    wrefresh(input_win);
   } else {
     printf("%s: %s\n", username, message);
   }
@@ -215,133 +215,133 @@ void ui_exit() {
   ui_running = false;
 
   // Clean up
-  if (inputWin) delwin(inputWin);
-  if (chatWin) delwin(chatWin);
-  if (boardWin) delwin(boardWin);
+  if (input_win) delwin(input_win);
+  if (chat_win) delwin(chat_win);
+  if (board_win) delwin(board_win);
   endwin();
 
   pthread_mutex_unlock(&ui_lock);
 }
 
 /**
- * Draws the Codenames board, turn/clue header, and 5x5 tile grid in boardWin.
+ * Draws the Codenames board, turn/clue header, and 5x5 tile grid in board_win.
  *
  * \param game        Pointer to the current game state, or NULL if unavailable.
- * \param isSpymaster True if rendering the spymaster view, false for guesser view.
- * \param activeTeam  Name of the active team, or NULL if unset.
+ * \param is_spymaster True if rendering the spymaster view, false for guesser view.
+ * \param active_team  Name of the active team, or NULL if unset.
  * \param clue        Current clue string, or NULL if no clue is active.
  */
-void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, const char* clue) {
+void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team, const char* clue) {
   pthread_mutex_lock(&ui_lock);
 
-  if (ui_running && boardWin != NULL) {
-    initBoardColors();
+  if (ui_running && board_win != NULL) {
+    init_board_colors();
 
-    int winRows, winCols;
-    getmaxyx(boardWin, winRows, winCols);
+    int win_rows, win_cols;
+    getmaxyx(board_win, win_rows, win_cols);
 
-    werase(boardWin);
-    box(boardWin, 0, 0);
-    if (isSpymaster) {
-      mvwprintw(boardWin, 0, 2, " Board (Spymaster) ");
+    werase(board_win);
+    box(board_win, 0, 0);
+    if (is_spymaster) {
+      mvwprintw(board_win, 0, 2, " Board (Spymaster) ");
     } else {
-      mvwprintw(boardWin, 0, 2, " Board (Guesser) ");
+      mvwprintw(board_win, 0, 2, " Board (Guesser) ");
     }
 
-    mvwprintw(boardWin, 1, 2, "Turn: %s", activeTeam ? activeTeam : "---");
-    mvwprintw(boardWin, 2, 2, "Clue: %s", clue ? clue : "None");
+    mvwprintw(board_win, 1, 2, "Turn: %s", active_team ? active_team : "---");
+    mvwprintw(board_win, 2, 2, "Clue: %s", clue ? clue : "None");
 
-    int gridTop = 4;
-    int cellH = (winRows - gridTop - 1) / BOARD_SIDE;
-    int cellW = (winCols - 4) / BOARD_SIDE;
+    int grid_top = 4;
+    int cell_height = (win_rows - grid_top - 1) / BOARD_SIDE;
+    int cell_width = (win_cols - 4) / BOARD_SIDE;
 
     if (game == NULL) {
-      mvwaddstr(boardWin, gridTop, 2, "Waiting for board...");
-    } else if (cellH < 3 || cellW < 6) {
-      mvwaddstr(boardWin, gridTop, 2, "Make window bigger to see board.");
+      mvwaddstr(board_win, grid_top, 2, "Waiting for board...");
+    } else if (cell_height < 3 || cell_width < 6) {
+      mvwaddstr(board_win, grid_top, 2, "Make window bigger to see board.");
     } else {
       for (int r = 0; r < BOARD_SIDE; r++) {
         for (int c = 0; c < BOARD_SIDE; c++) {
           int idx = r * BOARD_SIDE + c;
           Tile tile = game->tiles[idx];
 
-          int top = gridTop + r * cellH;
-          int left = 2 + c * cellW;
-          int boxH = cellH - 1;
-          int boxW = cellW - 1;
-          int bottom = top + boxH - 1;
-          int right = left + boxW - 1;
+          int top = grid_top + r * cell_height;
+          int left = 2 + c * cell_width;
+          int box_height = cell_height - 1;
+          int box_width = cell_width - 1;
+          int bottom = top + box_height - 1;
+          int right = left + box_width - 1;
 
-          bool showTag = tile.revealed || isSpymaster == true;
-          int colorPair = PAIR_NEUTRAL;
+          bool show_tag = tile.revealed || is_spymaster == true;
+          int color_pair = PAIR_NEUTRAL;
           char tag = 'N';
 
           // sets our color and tag for the tile
-          if (showTag) {
-            colorPair = pickTileColor(tile.identity);
-            tag = pickTileTag(tile.identity);
+          if (show_tag) {
+            color_pair = pick_tile_color(tile.identity);
+            tag = pick_tile_tag(tile.identity);
           }
 
           // turns on the color tag so that we can draw the tile the right way
           //  wattron is part of ncurses, it handles things like bold and colors for a window
-          if (showTag) {
-            wattron(boardWin, COLOR_PAIR(colorPair));
+          if (show_tag) {
+            wattron(board_win, COLOR_PAIR(color_pair));
           }
           // this just makes the text on the tile bolded if it's been revealed already in the game
-          if (tile.revealed || (isSpymaster && tile.identity == ASSASSIN)) {
-            wattron(boardWin, A_BOLD);
+          if (tile.revealed || (is_spymaster && tile.identity == ASSASSIN)) {
+            wattron(board_win, A_BOLD);
           }
 
           // Draw tile box - the ACS_HLINE things are macros ncurses provides that make it easier to
           // draw lines!
-          mvwhline(boardWin, top, left + 1, ACS_HLINE, boxW - 2);
-          mvwhline(boardWin, bottom, left + 1, ACS_HLINE, boxW - 2);
-          mvwvline(boardWin, top + 1, left, ACS_VLINE, boxH - 2);
-          mvwvline(boardWin, top + 1, right, ACS_VLINE, boxH - 2);
-          mvwaddch(boardWin, top, left, ACS_ULCORNER);
-          mvwaddch(boardWin, top, right, ACS_URCORNER);
-          mvwaddch(boardWin, bottom, left, ACS_LLCORNER);
-          mvwaddch(boardWin, bottom, right, ACS_LRCORNER);
+          mvwhline(board_win, top, left + 1, ACS_HLINE, box_width - 2);
+          mvwhline(board_win, bottom, left + 1, ACS_HLINE, box_width - 2);
+          mvwvline(board_win, top + 1, left, ACS_VLINE, box_height - 2);
+          mvwvline(board_win, top + 1, right, ACS_VLINE, box_height - 2);
+          mvwaddch(board_win, top, left, ACS_ULCORNER);
+          mvwaddch(board_win, top, right, ACS_URCORNER);
+          mvwaddch(board_win, bottom, left, ACS_LLCORNER);
+          mvwaddch(board_win, bottom, right, ACS_LRCORNER);
 
           // Card number and optional role tag
-          mvwprintw(boardWin, top, left + 1, "%02d", idx + 1);
-          if (showTag) {
-            mvwprintw(boardWin, top, right - 3, "[%c]", tag);
+          mvwprintw(board_win, top, left + 1, "%02d", idx + 1);
+          if (show_tag) {
+            mvwprintw(board_win, top, right - 3, "[%c]", tag);
           }
 
-          int maxWordLen = boxW - 2;
-          if (maxWordLen < 1) {
-            maxWordLen = 1;
+          int max_word_len = box_width - 2;
+          if (max_word_len < 1) {
+            max_word_len = 1;
           }
-          char wordBuf[MAX_WORD_LENGTH + 1];
+          char word_buffer[MAX_WORD_LENGTH + 1];
           // this prints the word in the middle of the box
-          snprintf(wordBuf, sizeof(wordBuf), "%.*s", maxWordLen, tile.word ? tile.word : "???");
+          snprintf(word_buffer, sizeof(word_buffer), "%.*s", max_word_len, tile.word ? tile.word : "???");
 
           // calculations to get the word to appear in the center of each box
-          int textRow = top + boxH / 2;
-          int textCol = left + 1 + (maxWordLen - (int)strlen(wordBuf)) / 2;
-          if (textCol < left + 1) {
-            textCol = left + 1;
+          int text_row = top + box_height / 2;
+          int text_col = left + 1 + (max_word_len - (int)strlen(word_buffer)) / 2;
+          if (text_col < left + 1) {
+            text_col = left + 1;
           }
 
           // resets all the styling we had to prevent the styling from this window to go onto other
           // windows
           if (tile.revealed) {
-            wattron(boardWin, A_UNDERLINE);
+            wattron(board_win, A_UNDERLINE);
           }
-          mvwaddstr(boardWin, textRow, textCol, wordBuf);
+          mvwaddstr(board_win, text_row, text_col, word_buffer);
           if (tile.revealed) {
-            wattroff(boardWin, A_UNDERLINE);
+            wattroff(board_win, A_UNDERLINE);
           }
 
-          wattroff(boardWin, A_BOLD);
-          wattroff(boardWin, COLOR_PAIR(colorPair));
+          wattroff(board_win, A_BOLD);
+          wattroff(board_win, COLOR_PAIR(color_pair));
         }
       }
     }
 
-    wrefresh(boardWin);
-    wrefresh(inputWin);
+    wrefresh(board_win);
+    wrefresh(input_win);
   }
 
   pthread_mutex_unlock(&ui_lock);

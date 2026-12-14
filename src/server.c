@@ -34,9 +34,9 @@ static void broadcast(struct pollfd* fds,
                       nfds_t fds_length,
                       const char* payload,
                       int skip_fd,
-                      int roomID) {
+                      int room_id) {
   // if the client isn't in any room they're not able to send messages to anyone
-  if (roomID == -1) {
+  if (room_id == -1) {
     return;
   }
 
@@ -46,7 +46,7 @@ static void broadcast(struct pollfd* fds,
 
     // Skip disconnected peer or skip_fd (probably the one sending this message)
     if (curr_fd == -1 || curr_fd == skip_fd) continue;
-    if (clientToRoomArray[i] != roomID) continue;
+    if (client_to_room_array[i] != room_id) continue;
 
     // Try to send message
     if (send_message(curr_fd, payload) == -1) {
@@ -115,14 +115,14 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
           // Client wants to create a new room
           if (strcmp(messageCommand, "create") == 0) {
-            int newRoomID = addNewGameRoom(bank);
+            int newRoomID = add_new_game_room(bank);
 
             if (newRoomID == -1) {
               send_message(fds[i].fd, "Could not create room.");
             } else {
-              moveClientToRoom(i, newRoomID);
+              move_client_to_room(i, newRoomID);
 
-              GameRoom* room = findRoom(newRoomID);
+              GameRoom* room = find_room_by_id(newRoomID);
 
               char response[64];
               snprintf(response, sizeof(response), "Created and joined Room %d.", newRoomID);
@@ -141,13 +141,13 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
             if (errno == ERANGE || end == number || *end != '\0' || targetRoomID < 0 ||
                 targetRoomID > INT_MAX) {
-              send_message(fds[i].fd, "Usage: join <roomID>");
+              send_message(fds[i].fd, "Usage: join <room_id>");
 
-            } else if (moveClientToRoom(i, (int)targetRoomID)) {
-              GameRoom* room = findRoom((int)targetRoomID);
+            } else if (move_client_to_room(i, (int)targetRoomID)) {
+              GameRoom* room = find_room_by_id((int)targetRoomID);
 
               char response[64];
-              snprintf(response, sizeof(response), "Joined Room %d.", room->roomID);
+              snprintf(response, sizeof(response), "Joined Room %d.", room->room_id);
 
               send_message(fds[i].fd, response);
 
@@ -160,10 +160,10 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
             send_message(fds[i].fd, "Open rooms:");
             // loop through all active rooms and print them
             for (int r = 0; r < MAX_ROOMS; r++) {
-              if (lobbyList[r].active) {
+              if (lobby[r].active) {
                 char singleRoom[64];
-                snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)", lobbyList[r].roomID,
-                         lobbyList[r].currentPlayers, MAX_PER_ROOM);
+                snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)", lobby[r].room_id,
+                         lobby[r].current_players_count, MAX_PER_ROOM);
                 send_message(fds[i].fd, singleRoom);
               }
             }
@@ -171,10 +171,10 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
             // Otherwise, treat the input as a normal chat message
           } else {
             // Get this room id
-            int roomID = clientToRoomArray[i];
+            int room_id = client_to_room_array[i];
 
             // Boradcast to everyone in the room
-            broadcast(fds, fds_length, message, -1, roomID);
+            broadcast(fds, fds_length, message, -1, room_id);
           }
 
           // Reset the reader for the next message
@@ -189,9 +189,9 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
       }
 
       //
-      int roomID = clientToRoomArray[i];
-      if (roomID != -1) {
-        removeClientFromRoom(findRoom(roomID), i);
+      int room_id = client_to_room_array[i];
+      if (room_id != -1) {
+        remove_client_from_room(find_room_by_id(room_id), i);
       }
 
       // The client disconnected, or its socket had an error
@@ -237,15 +237,15 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
       fds[slot].revents = 0;
       readers[slot] = (MessageReader){0};
 
-      clientToRoomArray[slot] = -1;
+      client_to_room_array[slot] = -1;
 
       // Initially place the client in the default room
-      if (moveClientToRoom(slot, DEFAULT_ROOM_ID)) {
-        GameRoom* room = findRoom(DEFAULT_ROOM_ID);
+      if (move_client_to_room(slot, DEFAULT_ROOM_ID)) {
+        GameRoom* room = find_room_by_id(DEFAULT_ROOM_ID);
 
         if (send_game_state(fd, &room->game) == -1) {
           perror("send_game_state failed");
-          removeClientFromRoom(room, slot);
+          remove_client_from_room(room, slot);
           close(fd);
           fds[slot].fd = -1;
           continue;
@@ -297,7 +297,7 @@ int main(void) {
     return 1;
   }
 
-  init_roomAndLobbies();
+  init_rooms_and_lobby();
 
   // Set random seed based off the current time
   srand((unsigned int)time(NULL));
@@ -312,7 +312,7 @@ int main(void) {
   }
 
   // Initialize the default room and its own game
-  if (!init_gameRoom(&lobbyList[0], DEFAULT_ROOM_ID, &bank)) {
+  if (!init_game_room(&lobby[0], DEFAULT_ROOM_ID, &bank)) {
     fprintf(stderr, "Could not initialize default room.\n");
     close(server_socket_fd);
     return 1;
@@ -321,11 +321,11 @@ int main(void) {
   int result = poll_worker(server_socket_fd, &bank);
 
   for (nfds_t i = 0; i < fds_length; i++) {
-    int roomID = clientToRoomArray[i];
+    int room_id = client_to_room_array[i];
 
     // removes the client from the gameroom they're in and reopens that spot
-    if (roomID != -1) {  // was the client actuall in that room?
-      removeClientFromRoom(findRoom(roomID), i);
+    if (room_id != -1) {  // was the client actuall in that room?
+      remove_client_from_room(find_room_by_id(room_id), i);
     }
 
     if (fds[i].fd != -1) close(fds[i].fd);

@@ -24,21 +24,21 @@
 // // https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in
 // linux
 
-static volatile sig_atomic_t keepRunning =
-    1;                     // stops the (keepRunning && !done) loop once user presses CTRL + C
+static volatile sig_atomic_t keep_running =
+    1;                     // stops the (keep_running && !done) loop once user presses CTRL + C
 static bool done = false;  // signal to exit the main loop when someone types quit
-static int sockFd = -1;    // starts in disconnected stats
-static char playerName[64] = "player";
-static int currentRoom = DEFAULT_ROOM_ID;
+static int sock_fd = -1;   // starts in disconnected stats
+static char player_name[64] = "player";
+static int current_room = DEFAULT_ROOM_ID;
 
 /**
  * Signal handler for SIGINT to stop the main loop - for when someone presses CTRL + C
  *
  * \param sig Unused signal number passed by the signal handler interface.
  */
-static void handleSigint(int sig) {
+static void handle_sigint(int sig) {
   (void)sig;  // necessary so that compiler doesnt throw unused error
-  keepRunning = 0;
+  keep_running = 0;
 }
 
 /**
@@ -46,21 +46,21 @@ static void handleSigint(int sig) {
  *
  * \param line text entered by the user.
  */
-static void handleInput(const char* line) {
+static void handle_user_input(const char* line) {
   if (strcmp(line, "/quit") == 0 || strcmp(line, "quit") == 0) {
     done = true;  // quit, stops the loop
     return;
   }
 
-  if (sockFd >= 0) {
+  if (sock_fd >= 0) {
     // send as "name\nline"
-    char messageAndName[sizeof(playerName) + MAX_LINE + 2];
-    snprintf(messageAndName, sizeof(messageAndName), "%s\n%s", playerName, line);
-    if (send_message(sockFd, messageAndName) != 0) {
+    char messageAndName[sizeof(player_name) + MAX_LINE + 2];
+    snprintf(messageAndName, sizeof(messageAndName), "%s\n%s", player_name, line);
+    if (send_message(sock_fd, messageAndName) != 0) {
       ui_display("system", "Could not send message");
     }
   } else {
-    ui_display(playerName, line);
+    ui_display(player_name, line);
   }
 }
 
@@ -75,25 +75,25 @@ int main(int argc, char* argv[]) {
   }
   // gets the player name from arguments
   if (argc >= 4 && argv[3][0] != '\0') {
-    snprintf(playerName, sizeof(playerName), "%s", argv[3]);
+    snprintf(player_name, sizeof(player_name), "%s", argv[3]);
   }
 
-  // runs the handleSigint on CTRL+c press
-  signal(SIGINT, handleSigint);
+  // runs the handle_sigint on CTRL+c press
+  signal(SIGINT, handle_sigint);
   // starts up srand so we can choose random cards and such
   srand((unsigned int)time(NULL));
 
   // connects to the server port entered
   if (port > 0) {
-    sockFd = socket_connect(host, port);
-    if (sockFd < 0) {
+    sock_fd = socket_connect(host, port);
+    if (sock_fd < 0) {
       perror("socket_connect");
       return 1;
     }
   }
 
   // starts the ui ncurses
-  ui_init(handleInput);
+  ui_init(handle_user_input);
 
   // Temporary test board until the server sends game state
   WordBank bank;
@@ -102,7 +102,7 @@ int main(int argc, char* argv[]) {
   Game serverGame = {0};
   char boardWords[BOARD_WORDS][MAX_WORD_LENGTH + 1];
 
-  if (sockFd < 0) {
+  if (sock_fd < 0) {
     if (!load_words("words/wordlist-eng.txt", &bank)) {
       ui_display("system", "Could not load the word list.");
     } else if (!game_init(&testGame, &bank)) {
@@ -123,14 +123,14 @@ int main(int argc, char* argv[]) {
   struct pollfd fds[2];
   fds[0].fd = STDIN_FILENO;
   fds[0].events = POLLIN;
-  fds[1].fd = sockFd;
-  fds[1].events = (sockFd >= 0) ? POLLIN : 0;
+  fds[1].fd = sock_fd;
+  fds[1].events = (sock_fd >= 0) ? POLLIN : 0;
 
   MessageReader reader = {0};
 
-  while (keepRunning && !done) {
+  while (keep_running && !done) {
     // polls every 50ms to look for messages
-    int pollRes = poll(fds, (sockFd >= 0) ? 2 : 1, 50);
+    int pollRes = poll(fds, (sock_fd >= 0) ? 2 : 1, 50);
     if (pollRes < 0) {
       if (errno == EINTR) {
         continue;
@@ -152,7 +152,7 @@ int main(int argc, char* argv[]) {
         } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {
           draft[draftLen] = '\0';
           if (draftLen > 0) {
-            handleInput(draft);
+            handle_user_input(draft);
           }
           draftLen = 0;
           draft[0] = '\0';
@@ -168,8 +168,8 @@ int main(int argc, char* argv[]) {
     }
 
     // Handle incoming messages (socket events like POLLIN POLLHUP or POLLERR) from the server
-    if (sockFd >= 0 && (fds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
-      MessageStatus status = receive_message(sockFd, &reader);
+    if (sock_fd >= 0 && (fds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
+      MessageStatus status = receive_message(sock_fd, &reader);
 
       if (status == MESSAGE_READY) {
         // Example header STATE 0 0 0 so we compare the first 6 character, whether is starts with
@@ -210,16 +210,16 @@ int main(int argc, char* argv[]) {
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
         ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection."
                                                       : "Could not receive message.");
-        close(sockFd);
-        sockFd = -1;
+        close(sock_fd);
+        sock_fd = -1;
         fds[1].fd = -1;
         fds[1].events = 0;
       }
     }
   }
 
-  if (sockFd >= 0) {
-    close(sockFd);
+  if (sock_fd >= 0) {
+    close(sock_fd);
   }
   ui_exit();
   return 0;

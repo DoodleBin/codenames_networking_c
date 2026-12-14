@@ -2,26 +2,26 @@
 
 #include <stdio.h>
 
-int clientToRoomArray[MAX_POLL_FDS];  // stores room id
+int client_to_room_array[MAX_POLL_FDS];  // stores room id
 
-int nextRoomID = DEFAULT_ROOM_ID;
+int next_room_id = DEFAULT_ROOM_ID;
 
-GameRoom lobbyList[MAX_ROOMS];
+GameRoom lobby[MAX_ROOMS];
 
 /**
  * Initializes all the client rooms to -1
  */
-void init_roomAndLobbies() {
+void init_rooms_and_lobby() {
   for (int i = 0; i < MAX_POLL_FDS; i++) {
-    clientToRoomArray[i] = -1;
+    client_to_room_array[i] = -1;
   }
   for (int i = 0; i < MAX_ROOMS; i++) {
-    lobbyList[i].active = false;
-    lobbyList[i].currentPlayers = 0;
-    lobbyList[i].roomID = -1;
+    lobby[i].active = false;
+    lobby[i].current_players_count = 0;
+    lobby[i].room_id = -1;
 
     for (int slot = 0; slot < MAX_PER_ROOM; slot++) {
-      lobbyList[i].slots[slot] = -1;  // no one takes slot initially
+      lobby[i].slots[slot] = -1;  // no one takes slot initially
     }
   }
 }
@@ -29,14 +29,14 @@ void init_roomAndLobbies() {
 /**
  * Find an active game room by its room ID.
  *
- * \param roomID The ID of the room we want to find.
+ * \param room_id The ID of the room we want to find.
  *
  * \return Pointer to the corresponding game room, or NULL if not found.
  */
-GameRoom* findRoom(int roomID) {
+GameRoom* find_room_by_id(int room_id) {
   for (int i = 0; i < MAX_ROOMS; i++) {
-    if (lobbyList[i].active && lobbyList[i].roomID == roomID) {
-      return &lobbyList[i];
+    if (lobby[i].active && lobby[i].room_id == room_id) {
+      return &lobby[i];
     }
   }
 
@@ -47,12 +47,12 @@ GameRoom* findRoom(int roomID) {
  * Initializes a new game room
  *
  * \param room the GameRoom room we want to initialize
- * \param roomID the ID of the new room we want to initialize
+ * \param room_id the ID of the new room we want to initialize
  * \param bank Pointer to the current word bank being used
  *
  * \return newRoomID if successfully added the game; -1 otherwise.
  */
-bool init_gameRoom(GameRoom* room, int roomID, const WordBank* bank) {
+bool init_game_room(GameRoom* room, int room_id, const WordBank* bank) {
   if (room == NULL || bank == NULL) {
     return false;
   }
@@ -63,8 +63,8 @@ bool init_gameRoom(GameRoom* room, int roomID, const WordBank* bank) {
     return false;
   }
 
-  room->roomID = roomID;
-  room->currentPlayers = 0;
+  room->room_id = room_id;
+  room->current_players_count = 0;
   room->active = true;
   for (int slot = 0; slot < MAX_PER_ROOM; slot++) {
     room->slots[slot] = -1;  // no one takes slot initially
@@ -79,13 +79,13 @@ bool init_gameRoom(GameRoom* room, int roomID, const WordBank* bank) {
  *
  * \return newRoomID if successfully added the game; -1 otherwise.
  */
-int addNewGameRoom(const WordBank* bank) {
+int add_new_game_room(const WordBank* bank) {
   bool foundSlot = false;
 
   for (int i = 0; i < MAX_ROOMS; i++) {
-    if (lobbyList[i].roomID == -1) {
-      nextRoomID++;
-      init_gameRoom(&lobbyList[i], nextRoomID, bank);
+    if (lobby[i].room_id == -1) {
+      next_room_id++;
+      init_game_room(&lobby[i], next_room_id, bank);
       foundSlot = true;
       break;
     }
@@ -96,44 +96,44 @@ int addNewGameRoom(const WordBank* bank) {
     return -1;
   }
 
-  return nextRoomID;
+  return next_room_id;
 }
 
 /**
  * Moves the client from their old room (if they were in one) to their target room
  *
- * \param slot         Index of the client in fds and clientToRoomArray.
+ * \param slot         Index of the client in fds and client_to_room_array.
  * \param targetRoomID ID of the room we want to move to (or just -1 if they only want to exit their
  * current room)
  *
  * \return true once the move to the new room is complete, false if the room
  *         doesn't exist, is not active, or has too many people in it.
  */
-bool moveClientToRoom(int slot, int targetRoomID) {
-  GameRoom* targetRoom = findRoom(targetRoomID);
+bool move_client_to_room(int slot, int targetRoomID) {
+  GameRoom* targetRoom = find_room_by_id(targetRoomID);
 
   if (targetRoom == NULL) {
     printf("The room you're trying to move to doesn't exist or isn't active\n");
     return false;
   }
 
-  if (clientToRoomArray[slot] == targetRoomID) {
+  if (client_to_room_array[slot] == targetRoomID) {
     printf("Uhh moving to the same room count as success?\n");
     return true;
   }
 
-  if (targetRoom->currentPlayers >= MAX_PER_ROOM) {
+  if (targetRoom->current_players_count >= MAX_PER_ROOM) {
     printf("The room you're trying to move to is full\n");
     return false;
   }
 
-  int oldRoomID = clientToRoomArray[slot];  // the room they're currently in
-  if (oldRoomID != -1) {                    // if they were in a valid room
-    GameRoom* oldRoom = findRoom(oldRoomID);
-    removeClientFromRoom(oldRoom, slot);
+  int oldRoomID = client_to_room_array[slot];  // the room they're currently in
+  if (oldRoomID != -1) {                       // if they were in a valid room
+    GameRoom* oldRoom = find_room_by_id(oldRoomID);
+    remove_client_from_room(oldRoom, slot);
   }
 
-  targetRoom->currentPlayers++;
+  targetRoom->current_players_count++;
   for (int j = 0; j < MAX_PER_ROOM; j++) {
     if (targetRoom->slots[j] == -1) {
       // Take the empty slot
@@ -142,7 +142,7 @@ bool moveClientToRoom(int slot, int targetRoomID) {
     }
   }
 
-  clientToRoomArray[slot] = targetRoomID;
+  client_to_room_array[slot] = targetRoomID;
   return true;
 }
 
@@ -150,21 +150,21 @@ bool moveClientToRoom(int slot, int targetRoomID) {
  * Removes a client from a room and frees their slot.
  *
  * \param room The room the client is leaving, or NULL if unavailable.
- * \param clientSlot Index of the client in clientToRoomArray.
+ * \param clientSlot Index of the client in client_to_room_array.
  */
-void removeClientFromRoom(GameRoom* room, int clientSlot) {
+void remove_client_from_room(GameRoom* room, int clientSlot) {
   if (room != NULL) {
     for (int i = 0; i < MAX_PER_ROOM; i++) {
       if (room->slots[i] == clientSlot) {
         // Mark empty
         room->slots[i] = -1;
-        if (room->currentPlayers > 0) {
-          room->currentPlayers--;
+        if (room->current_players_count > 0) {
+          room->current_players_count--;
         }
         break;
       }
     }
   }
 
-  clientToRoomArray[clientSlot] = -1;
+  client_to_room_array[clientSlot] = -1;
 }

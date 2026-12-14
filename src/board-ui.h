@@ -40,13 +40,13 @@ void ui_display(const char* username, const char* message);
 void ui_exit(void);
 
 /**
- * Draws the Codenames board, turn/clue header, and 5x5 tile grid in boardWin.
+ * Draws the Codenames board, turn/clue header, and 5x5 tile grid in board_win.
  *
  * \param game        Pointer to the current game state, or NULL if unavailable.
  * \param isSpymaster True if rendering the spymaster view, false for guesser view.
- * \param activeTeam  Name of the active team, or NULL if unset.
+ * \param active_team  Name of the active team, or NULL if unset.
  * \param clue        Current clue string, or NULL if no clue is active.
  */
-void ui_draw_board(const Game* game, bool isSpymaster, const char* activeTeam, const char* clue);
+void ui_draw_board(const Game* game, bool isSpymaster, const char* active_team, const char* clue);
 
 #endif
