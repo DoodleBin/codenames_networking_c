@@ -294,10 +294,22 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
               // Send this room's existing board
               send_game_state(fds[i].fd, &room->game);
-
-            } else {
-              send_message(fds[i].fd, "Room does not exist or is full.");
             }
+
+              // Client wants to see all the existing rooms
+            } else if (strcmp(messageCommand, "rooms") == 0) {
+              send_message(fds[i].fd, "Open rooms:");
+              // loop through all active rooms and print them
+              for (int r = 0; r < MAX_ROOMS; r++) {
+                if (lobbyList[r].active) {
+                  char singleRoom[64];
+                  snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)",
+                           lobbyList[r].roomID,
+                           lobbyList[r].currentPlayers,
+                           MAX_PER_ROOM);
+                  send_message(fds[i].fd, singleRoom);
+                }
+              }
 
             // Otherwise, treat the input as a normal chat message
           } else {
