@@ -123,4 +123,16 @@ bool game_give_clue(Game* game, TileIdentity team, PlayerRole role, const char* 
  */
 static void game_end_turn(Game* game);
 
+/**
+ * Process a player's guess and update the game state.
+ *
+ * \param game Pointer to the current game.
+ * \param team Team of the player making the guess.
+ * \param role Role of the player making the guess.
+ * \param tile_number Tile number chosen by the player (1-25).
+ *
+ * \return true if the guess was accepted; false otherwise.
+ */
+bool game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number);
+
 #endif
