@@ -97,7 +97,7 @@ int format_game_state(const Game* game, char* payload, size_t capacity) {
  *
  * Field values:
  *   active_team:      RED (0) or BLUE (1).
- *   phase:            WAITING_FOR_CLUE (0) or GUESSING (1).
+ *   phase:            WAITING_FOR_CLUE (0), GUESSING (1), or GAME_OVER (2).
  *   guesses_left:     Between 0 and BOARD_WORDS.
  *   clue:             May be empty; at most MAX_WORD_LENGTH bytes.
  *   tile_number:      1 through BOARD_WORDS, in ascending order.
@@ -135,8 +135,9 @@ bool parse_game_state(char* payload, Game* game, char words[BOARD_WORDS][MAX_WOR
   }
 
   // Check for invalid payload
-  if ((team != RED && team != BLUE) || (phase != WAITING_FOR_CLUE && phase != GUESSING) ||
-      guesses < 0 || guesses > BOARD_WORDS) {
+  if ((team != RED && team != BLUE) ||
+      (phase != WAITING_FOR_CLUE && phase != GUESSING && phase != GAME_OVER) || guesses < 0 ||
+      guesses > BOARD_WORDS) {
     return false;
   }
 

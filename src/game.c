@@ -141,10 +141,20 @@ bool game_init(Game* game, const WordBank* bank) {
     game->tiles[i].revealed = false;
   }
 
+  // Red starts first
   game->active_team = RED;
   game->phase = WAITING_FOR_CLUE;
+
+  // No clue has been given yet
   game->clue[0] = '\0';
   game->guesses_left = 0;
+
+  // Initial number of words for each team
+  game->red_remaining = 9;  // because red starts first
+  game->blue_remaining = 8;
+
+  // No winner yet
+  game->winner = NEUTRAL;
 
   return true;
 }

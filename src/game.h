@@ -14,7 +14,7 @@
  */
 typedef enum { RED = 0, BLUE = 1, NEUTRAL = 2, ASSASSIN = 3 } TileIdentity;
 
-typedef enum { WAITING_FOR_CLUE, GUESSING } TurnPhase;
+typedef enum { WAITING_FOR_CLUE, GUESSING, GAME_OVER } TurnPhase;
 typedef enum { SPYMASTER, GUESSER } PlayerRole;
 
 /**
@@ -37,12 +37,20 @@ typedef struct {
   Tile tiles[BOARD_WORDS];
   /*RED or BLUE*/
   TileIdentity active_team;
-  /*Waiting for clue or guessing*/
+  /*Waiting for clue, guessing or game over*/
   TurnPhase phase;
   /*Store clue*/
   char clue[MAX_WORD_LENGTH + 1];
-  /*How many guesses left*/
+  /*How many guesses the active team has remaining during their current turn*/
   int guesses_left;
+
+  /*How many guesses till red wins*/
+  int red_remaining;
+  /*How many guesses till blue wins*/
+  int blue_remaining;
+
+  /*RED or BLUE team wins*/
+  TileIdentity winner;
 } Game;
 
 /**
