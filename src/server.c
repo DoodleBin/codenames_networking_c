@@ -153,19 +153,25 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
           printf("Client %lu: %s\n", (unsigned long)i, message);
 
           // Client wants to create a new room
-
           if (strcmp(messageCommand, "create") == 0) {
-            int newRoomID = add_new_game_room(bank);
+            int new_room_id = add_new_game_room(bank);
 
-            if (newRoomID == -1) {
+            if (new_room_id == -1) {
               send_message(fds[i].fd, "Could not create room.");
-            } else {
-              move_client_to_room(i, newRoomID);
+            } else if (!move_client_to_room(i, new_room_id)) {
+              send_message(fds[i].fd, "Could not join new room.");
 
-              GameRoom* room = find_room_by_id(newRoomID);
+              // Release the unused room slot
+              GameRoom* room = find_room_by_id(new_room_id);
+              if (room != NULL && room->current_players_count == 0) {
+                room->active = false;
+                room->room_id = -1;
+              }
+            } else {
+              GameRoom* room = find_room_by_id(new_room_id);
 
               char response[64];
-              snprintf(response, sizeof(response), "Created and joined Room %d.", newRoomID);
+              snprintf(response, sizeof(response), "Created and joined Room %d.", new_room_id);
 
               send_message(fds[i].fd, response);
               send_game_state(fds[i].fd, &room->game);
