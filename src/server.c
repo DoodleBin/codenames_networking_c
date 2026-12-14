@@ -1,11 +1,14 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "game.h"
 #include "message.h"
@@ -102,6 +105,23 @@ static int addNewGameRoom(const WordBank* bank) {
   }
 
   return nextRoomID;
+}
+
+ /**
+ * Find an active game room by its room ID.
+ *
+ * \param roomID The ID of the room we want to find.
+ *
+ * \return Pointer to the corresponding game room, or NULL if not found.
+ */
+static GameRoom* findRoom(int roomID) {
+  for (int i = 0; i < MAX_ROOMS; i++) {
+    if (lobbyList[i].active && lobbyList[i].roomID == roomID) {
+      return &lobbyList[i];
+    }
+  }
+
+  return NULL;
 }
 
 /**
@@ -216,7 +236,7 @@ static int send_game_state(int fd, const Game* game) {
 }
 
 // Adapted from p2pchat lab
-static int poll_worker(int server_socket_fd, Game* game) {
+static int poll_worker(int server_socket_fd, WordBank* bank) {
   // Add the server socket to the fds array
   fds[0].fd = server_socket_fd;
   fds[0].events = POLLIN;
@@ -242,15 +262,67 @@ static int poll_worker(int server_socket_fd, Game* game) {
 
         // Handle different message states
         if (status == MESSAGE_READY) {
-          printf("Client %lu: %s\n", (unsigned long)i, readers[i].body);
+          const char* message = readers[i].body;
 
-          int roomID = clientToRoomArray[i];
-          // Broadcast to all connected clients, skip no one
-          broadcast(fds, fds_length, readers[i].body, -1, roomID);
+          printf("Client %lu: %s\n", (unsigned long)i, message);
 
+          // Client wants to create a new room
+          if (strcmp(message, "create") == 0) {
+            int newRoomID = addNewGameRoom(bank);
+
+            if (newRoomID == -1) {
+              send_message(fds[i].fd, "Could not create room.");
+            } else {
+              moveClientToRoom(i, newRoomID);
+
+              GameRoom* room = findRoom(newRoomID);
+
+              char response[64];
+              snprintf(response, sizeof(response), "Created and joined Room %d.", newRoomID);
+
+              send_message(fds[i].fd, response);
+              send_game_state(fds[i].fd, &room->game);
+            }
+
+            // Client wants to join an existing room
+          } else if (strncmp(message, "join ", 5) == 0) {
+            const char* number = message + 5;
+            char* end;
+
+            errno = 0;
+            long targetRoomID = strtol(number, &end, 10);
+
+            if (errno == ERANGE || end == number || *end != '\0' || targetRoomID < 0 ||
+                targetRoomID > INT_MAX) {
+              send_message(fds[i].fd, "Usage: join <roomID>");
+
+            } else if (moveClientToRoom(i, (int)targetRoomID)) {
+              GameRoom* room = findRoom((int)targetRoomID);
+
+              char response[64];
+              snprintf(response, sizeof(response), "Joined Room %d.", room->roomID);
+
+              send_message(fds[i].fd, response);
+
+              // Send this room's existing board
+              send_game_state(fds[i].fd, &room->game);
+
+            } else {
+              send_message(fds[i].fd, "Room does not exist or is full.");
+            }
+
+            // Otherwise, treat the input as a normal chat message
+          } else {
+            // Get this room id
+            int roomID = clientToRoomArray[i];
+
+            // Boradcast to everyone in the room
+            broadcast(fds, fds_length, message, -1, roomID);
+          }
+
+          // Reset the reader for the next message
           readers[i] = (MessageReader){0};
           continue;
-
         } else if (status == MESSAGE_PENDING) {
           // Keep the partial message and check the next client
           if (!(fds[i].revents & (POLLHUP | POLLERR))) continue;
@@ -309,21 +381,28 @@ static int poll_worker(int server_socket_fd, Game* game) {
         continue;
       }
 
-      // Send the initial board before registering the connection
-      if (send_game_state(fd, game) == -1) {
-        perror("send_game_state failed");
-        close(fd);
-        continue;
-      }
-
       fds[slot].fd = fd;
       fds[slot].events = POLLIN;
       fds[slot].revents = 0;
       readers[slot] = (MessageReader){0};
 
-      clientToRoomArray[slot] = DEFAULT_ROOM_ID;
-      if (lobbyList[0].active) {
-        lobbyList[0].currentPlayers++;
+      clientToRoomArray[slot] = -1;
+
+      // Initially place the client in the default room
+      if (moveClientToRoom(slot, DEFAULT_ROOM_ID)) {
+        GameRoom* room = findRoom(DEFAULT_ROOM_ID);
+
+        if (send_game_state(fd, &room->game) == -1) {
+          perror("send_game_state failed");
+          room->currentPlayers--;
+          clientToRoomArray[slot] = -1;
+          close(fd);
+          fds[slot].fd = -1;
+          continue;
+        }
+      } else {
+        // Allow the client to create or join another room
+        send_message(fd, "Default room is full.");
       }
 
       // Only increase the length if we added a slot at the end
@@ -372,9 +451,8 @@ int main(void) {
   // Set random seed based off the current time
   srand((unsigned int)time(NULL));
 
-  // Once we have rooms, each room should have its own game
+  // Load the word bank once for all rooms
   WordBank bank;
-  Game game;
 
   // Load words
   if (!load_words("words/wordlist-eng.txt", &bank)) {
@@ -382,15 +460,14 @@ int main(void) {
     return 1;
   }
 
-  // Initialize a game
-  if (!game_init(&game, &bank)) {
-    fprintf(stderr, "Could not initialize game.\n");
+  // Initialize the default room and its own game
+  if (!init_gameRoom(&lobbyList[0], DEFAULT_ROOM_ID, &bank)) {
+    fprintf(stderr, "Could not initialize default room.\n");
+    close(server_socket_fd);
     return 1;
   }
 
-  init_gameRoom(&lobbyList[0], DEFAULT_ROOM_ID, &bank);
-
-  int result = poll_worker(server_socket_fd, &game);
+  int result = poll_worker(server_socket_fd, &bank);
 
   for (nfds_t i = 0; i < fds_length; i++) {
     int roomID = clientToRoomArray[i];
