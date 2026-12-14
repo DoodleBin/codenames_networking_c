@@ -16,6 +16,7 @@
 #include "socket.h"
 
 #define MAX_LINE 256
+#define DEFAULT_ROOM_ID 0
 
 // Acknowledgements:
 // sig_atomic_t :
@@ -28,6 +29,7 @@ static volatile sig_atomic_t keepRunning =
 static bool done = false;  // signal to exit the main loop when someone types quit
 static int sockFd = -1;    // starts in disconnected stats
 static char playerName[64] = "player";
+static int currentRoom = DEFAULT_ROOM_ID;
 
 /**
  * Signal handler for SIGINT to stop the main loop - for when someone presses CTRL + C
@@ -178,7 +180,7 @@ int main(int argc, char* argv[]) {
 
             char clueText[128];
 
-            // Build the clue text
+            // put together the clue
             if (serverGame.phase == WAITING_FOR_CLUE) {
               snprintf(clueText, sizeof(clueText), "Waiting for a clue");
             } else {
@@ -186,7 +188,7 @@ int main(int argc, char* argv[]) {
                        serverGame.guesses_left);
             }
 
-            // Pass clue text to ui_draw_board
+            // Give the clue message to our ui
             ui_draw_board(&serverGame, false, team, clueText);
           } else {
             ui_display("system", "Invalid game state received.");

@@ -104,9 +104,55 @@ static int addNewGameRoom(const WordBank* bank) {
   return nextRoomID;
 }
 
+/**
+ * This function moves the client from their old room (if they were in one) to their target room
+ *
+ * \param slot         Index of the client in fds and clientToRoomArray.
+ * \param targetRoomID ID of the room we want to move to (or just -1 if they only want to exit their current room)
+ *
+ * \return true once the move to the new room is complete, false if the room
+ *         doesn't exist, is not active, or has too many people in it.
+ */
 static bool moveClientToRoom(int slot, int targetRoomID) {
-  // TODO: write function to move client to specific room
-  return false;
+  // see if targetRoomID is a valid room
+  bool roomFound = false;
+  bool isActive = false;
+
+  for (int i = 0; i < MAX_ROOMS; i++) {
+    if (lobbyList[i].roomID == targetRoomID){
+      roomFound = true;
+      if (lobbyList[i].active){
+        isActive = true;
+      }
+      break;
+    }
+  }
+  if (!roomFound){
+    printf("The room you're trying to move to doesn't exist\n");
+    return false;
+  }
+  if (!isActive){
+    printf("The room you're trying to move to isn't active\n");
+    return false;
+  }
+  if (lobbyList[targetRoomID].currentPlayers >= MAX_PER_ROOM) {
+    printf("The room you're trying to move to is full\n");
+    return false;
+  }
+
+  int oldRoomID = clientToRoomArray[slot]; // the room theyre currently in
+  if (oldRoomID != -1) { // if they were in a valid room
+    for (int i = 0; i < MAX_ROOMS; i++) {
+      if (lobbyList[i].roomID == oldRoomID && lobbyList[i].currentPlayers > 0) {
+        lobbyList[i].currentPlayers--;
+        break;
+      }
+    }
+  }
+
+  lobbyList[targetRoomID].currentPlayers++;
+  clientToRoomArray[slot] = targetRoomID;
+  return true;
 }
 
 // Adapted from p2pchat lab
