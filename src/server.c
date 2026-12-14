@@ -4,11 +4,11 @@
 #include <poll.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "game.h"
 #include "message.h"
@@ -17,7 +17,7 @@
 
 #define MAX_CLIENTS 32
 #define MAX_POLL_FDS (MAX_CLIENTS + 1)  // clients plus listening socket
-#define MAX_PER_ROOM 8
+#define MAX_PER_ROOM 4
 #define MAX_ROOMS 5
 #define DEFAULT_ROOM_ID 0
 
@@ -54,7 +54,7 @@ static void init_roomAndLobbies() {
   }
 }
 
- /**
+/**
  * Find an active game room by its room ID.
  *
  * \param roomID The ID of the room we want to find.
@@ -128,31 +128,31 @@ static int addNewGameRoom(const WordBank* bank) {
  * This function moves the client from their old room (if they were in one) to their target room
  *
  * \param slot         Index of the client in fds and clientToRoomArray.
- * \param targetRoomID ID of the room we want to move to (or just -1 if they only want to exit their current room)
+ * \param targetRoomID ID of the room we want to move to (or just -1 if they only want to exit their
+ * current room)
  *
  * \return true once the move to the new room is complete, false if the room
  *         doesn't exist, is not active, or has too many people in it.
  */
 static bool moveClientToRoom(int slot, int targetRoomID) {
-
   GameRoom* targetRoom = findRoom(targetRoomID);
 
   if (targetRoom == NULL) {
-  printf("The room you're trying to move to doesn't exist or isn't active\n");
-  return false;
-}
+    printf("The room you're trying to move to doesn't exist or isn't active\n");
+    return false;
+  }
 
   if (targetRoom->currentPlayers >= MAX_PER_ROOM) {
     printf("The room you're trying to move to is full\n");
     return false;
   }
 
-  int oldRoomID = clientToRoomArray[slot]; // the room theyre currently in
-  if (oldRoomID != -1) { // if they were in a valid room
+  int oldRoomID = clientToRoomArray[slot];  // the room theyre currently in
+  if (oldRoomID != -1) {                    // if they were in a valid room
     GameRoom* oldRoom = findRoom(oldRoomID);
-      if (oldRoom != NULL && oldRoom->currentPlayers > 0) {
-        oldRoom->currentPlayers--;
-      }
+    if (oldRoom != NULL && oldRoom->currentPlayers > 0) {
+      oldRoom->currentPlayers--;
+    }
   }
 
   targetRoom->currentPlayers++;
@@ -247,10 +247,10 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
         // Handle different message states
         if (status == MESSAGE_READY) {
-
-          const char* message = readers[i].body; // whole line of text from client (name + message)
-          char* newline = strchr(message, '\n'); // finds first newline
-          const char* messageCommand = newline + 1; // command the client typed, separate from their name
+          const char* message = readers[i].body;  // whole line of text from client (name + message)
+          char* newline = strchr(message, '\n');  // finds first newline
+          const char* messageCommand =
+              newline + 1;  // command the client typed, separate from their name
 
           printf("Client %lu: %s\n", (unsigned long)i, message);
 
@@ -296,20 +296,18 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
               send_game_state(fds[i].fd, &room->game);
             }
 
-              // Client wants to see all the existing rooms
-            } else if (strcmp(messageCommand, "rooms") == 0) {
-              send_message(fds[i].fd, "Open rooms:");
-              // loop through all active rooms and print them
-              for (int r = 0; r < MAX_ROOMS; r++) {
-                if (lobbyList[r].active) {
-                  char singleRoom[64];
-                  snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)",
-                           lobbyList[r].roomID,
-                           lobbyList[r].currentPlayers,
-                           MAX_PER_ROOM);
-                  send_message(fds[i].fd, singleRoom);
-                }
+            // Client wants to see all the existing rooms
+          } else if (strcmp(messageCommand, "rooms") == 0) {
+            send_message(fds[i].fd, "Open rooms:");
+            // loop through all active rooms and print them
+            for (int r = 0; r < MAX_ROOMS; r++) {
+              if (lobbyList[r].active) {
+                char singleRoom[64];
+                snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)", lobbyList[r].roomID,
+                         lobbyList[r].currentPlayers, MAX_PER_ROOM);
+                send_message(fds[i].fd, singleRoom);
               }
+            }
 
             // Otherwise, treat the input as a normal chat message
           } else {
