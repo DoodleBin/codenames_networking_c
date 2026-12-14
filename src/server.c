@@ -138,6 +138,15 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
         if (status == MESSAGE_READY) {
           const char* message = readers[i].body;  // whole line of text from client (name + message)
           char* newline = strchr(message, '\n');  // finds first newline
+
+          // Expected message format: username\nmessage
+          if (newline == NULL) {
+            send_message(fds[i].fd, "Invalid message format.");
+            readers[i] = (MessageReader){0};
+            continue;
+          }
+
+          // Skip over the username and newline
           const char* messageCommand =
               newline + 1;  // command the client typed, separate from their name
 
