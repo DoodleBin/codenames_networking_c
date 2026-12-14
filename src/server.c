@@ -79,6 +79,36 @@ static int send_game_state(int fd, const Game* game) {
   return send_message(fd, payload);
 }
 
+/**
+ * Send the player team and role to a specific connected client.
+ * This is a to simply send a text on the UI to announce "You are the Red Spymaster", etc.
+ * The role assignment is predetermined by the player's room slot and done in the server side.
+ *
+ * \param fd   Connected client socket.
+ * \param room The game room this client is in.
+ * \param client_slot Index of the client in client_to_room_array.
+ *
+ * \return 0 if success; -1 otherwise.
+ */
+static int send_player_assignment(int fd, const GameRoom* room, int client_slot) {
+  int room_slot = find_client_room_slot(room, client_slot);
+  if (room_slot == -1) {
+    return -1;
+  }
+
+  // Derive team and role for this player
+  TileIdentity team = room_slot_team(room_slot);
+  PlayerRole role = room_slot_role(room_slot);
+
+  // Write the announcement
+  char response[64];
+  snprintf(response, sizeof(response), "You are the %s %s.", team == RED ? "Red" : "Blue",
+           role == SPYMASTER ? "spymaster" : "guesser");
+
+  // Send to the client of this player so they know who they are
+  return send_message(fd, response);
+}
+
 // Adapted from p2pchat lab
 static int poll_worker(int server_socket_fd, WordBank* bank) {
   // Add the server socket to the fds array
@@ -114,6 +144,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
           printf("Client %lu: %s\n", (unsigned long)i, message);
 
           // Client wants to create a new room
+
           if (strcmp(messageCommand, "create") == 0) {
             int newRoomID = add_new_game_room(bank);
 
@@ -129,6 +160,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
               send_message(fds[i].fd, response);
               send_game_state(fds[i].fd, &room->game);
+              send_player_assignment(fds[i].fd, room, i);
             }
 
             // Client wants to join an existing room
@@ -142,7 +174,6 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
             if (errno == ERANGE || end == number || *end != '\0' || targetRoomID < 0 ||
                 targetRoomID > INT_MAX) {
               send_message(fds[i].fd, "Usage: join <room_id>");
-
             } else if (move_client_to_room(i, (int)targetRoomID)) {
               GameRoom* room = find_room_by_id((int)targetRoomID);
 
@@ -150,9 +181,8 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
               snprintf(response, sizeof(response), "Joined Room %d.", room->room_id);
 
               send_message(fds[i].fd, response);
-
-              // Send this room's existing board
               send_game_state(fds[i].fd, &room->game);
+              send_player_assignment(fds[i].fd, room, i);
             }
 
             // Client wants to see all the existing rooms
@@ -188,7 +218,6 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
         }
       }
 
-      //
       int room_id = client_to_room_array[i];
       if (room_id != -1) {
         remove_client_from_room(find_room_by_id(room_id), i);
@@ -250,6 +279,15 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
           fds[slot].fd = -1;
           continue;
         }
+
+        if (send_player_assignment(fd, room, slot) == -1) {
+          perror("send_player_assignment failed");
+          remove_client_from_room(room, slot);
+          close(fd);
+          fds[slot].fd = -1;
+          continue;
+        }
+
         send_message(fd, "Type: create, join <room number>, rooms");
       } else {
         // Allow the client to create or join another room
