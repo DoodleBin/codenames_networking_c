@@ -54,6 +54,23 @@ static void init_roomAndLobbies() {
   }
 }
 
+ /**
+ * Find an active game room by its room ID.
+ *
+ * \param roomID The ID of the room we want to find.
+ *
+ * \return Pointer to the corresponding game room, or NULL if not found.
+ */
+static GameRoom* findRoom(int roomID) {
+  for (int i = 0; i < MAX_ROOMS; i++) {
+    if (lobbyList[i].active && lobbyList[i].roomID == roomID) {
+      return &lobbyList[i];
+    }
+  }
+
+  return NULL;
+}
+
 /**
  * initializes a new game room
  *
@@ -107,23 +124,6 @@ static int addNewGameRoom(const WordBank* bank) {
   return nextRoomID;
 }
 
- /**
- * Find an active game room by its room ID.
- *
- * \param roomID The ID of the room we want to find.
- *
- * \return Pointer to the corresponding game room, or NULL if not found.
- */
-static GameRoom* findRoom(int roomID) {
-  for (int i = 0; i < MAX_ROOMS; i++) {
-    if (lobbyList[i].active && lobbyList[i].roomID == roomID) {
-      return &lobbyList[i];
-    }
-  }
-
-  return NULL;
-}
-
 /**
  * This function moves the client from their old room (if they were in one) to their target room
  *
@@ -134,43 +134,28 @@ static GameRoom* findRoom(int roomID) {
  *         doesn't exist, is not active, or has too many people in it.
  */
 static bool moveClientToRoom(int slot, int targetRoomID) {
-  // see if targetRoomID is a valid room
-  bool roomFound = false;
-  bool isActive = false;
 
-  for (int i = 0; i < MAX_ROOMS; i++) {
-    if (lobbyList[i].roomID == targetRoomID){
-      roomFound = true;
-      if (lobbyList[i].active){
-        isActive = true;
-      }
-      break;
-    }
-  }
-  if (!roomFound){
-    printf("The room you're trying to move to doesn't exist\n");
-    return false;
-  }
-  if (!isActive){
-    printf("The room you're trying to move to isn't active\n");
-    return false;
-  }
-  if (lobbyList[targetRoomID].currentPlayers >= MAX_PER_ROOM) {
+  GameRoom* targetRoom = findRoom(targetRoomID);
+
+  if (targetRoom == NULL) {
+  printf("The room you're trying to move to doesn't exist or isn't active\n");
+  return false;
+}
+
+  if (targetRoom->currentPlayers >= MAX_PER_ROOM) {
     printf("The room you're trying to move to is full\n");
     return false;
   }
 
   int oldRoomID = clientToRoomArray[slot]; // the room theyre currently in
   if (oldRoomID != -1) { // if they were in a valid room
-    for (int i = 0; i < MAX_ROOMS; i++) {
-      if (lobbyList[i].roomID == oldRoomID && lobbyList[i].currentPlayers > 0) {
-        lobbyList[i].currentPlayers--;
-        break;
+    GameRoom* oldRoom = findRoom(oldRoomID);
+      if (oldRoom != NULL && oldRoom->currentPlayers > 0) {
+        oldRoom->currentPlayers--;
       }
-    }
   }
 
-  lobbyList[targetRoomID].currentPlayers++;
+  targetRoom->currentPlayers++;
   clientToRoomArray[slot] = targetRoomID;
   return true;
 }
@@ -262,12 +247,15 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
         // Handle different message states
         if (status == MESSAGE_READY) {
-          const char* message = readers[i].body;
+
+          const char* message = readers[i].body; // whole line of text from client (name + message)
+          char* newline = strchr(message, '\n'); // finds first newline
+          const char* messageCommand = newline + 1; // command the client typed, separate from their name
 
           printf("Client %lu: %s\n", (unsigned long)i, message);
 
           // Client wants to create a new room
-          if (strcmp(message, "create") == 0) {
+          if (strcmp(messageCommand, "create") == 0) {
             int newRoomID = addNewGameRoom(bank);
 
             if (newRoomID == -1) {
@@ -285,8 +273,8 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
             }
 
             // Client wants to join an existing room
-          } else if (strncmp(message, "join ", 5) == 0) {
-            const char* number = message + 5;
+          } else if (strncmp(messageCommand, "join ", 5) == 0) {
+            const char* number = messageCommand + 5;
             char* end;
 
             errno = 0;
