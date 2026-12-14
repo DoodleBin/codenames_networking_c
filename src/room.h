@@ -15,6 +15,7 @@
 typedef struct {
   int roomID;
   int currentPlayers;
+  int slots[MAX_PER_ROOM];  // store client slot ids; -1 for empty slot
   Game game;
   bool active;
 } GameRoom;
@@ -27,5 +28,6 @@ GameRoom* findRoom(int roomID);
 bool init_gameRoom(GameRoom* room, int roomID, const WordBank* bank);
 int addNewGameRoom(const WordBank* bank);
 bool moveClientToRoom(int slot, int targetRoomID);
+void removeClientFromRoom(GameRoom* room, int clientSlot);
 
 #endif

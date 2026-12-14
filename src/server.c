@@ -191,13 +191,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
       //
       int roomID = clientToRoomArray[i];
       if (roomID != -1) {
-        for (int r = 0; r < MAX_ROOMS; r++) {
-          if (lobbyList[r].roomID == roomID && lobbyList[r].currentPlayers > 0) {
-            lobbyList[r].currentPlayers--;
-            break;
-          }
-        }
-        clientToRoomArray[i] = -1;
+        removeClientFromRoom(findRoom(roomID), i);
       }
 
       // The client disconnected, or its socket had an error
@@ -251,8 +245,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
         if (send_game_state(fd, &room->game) == -1) {
           perror("send_game_state failed");
-          room->currentPlayers--;
-          clientToRoomArray[slot] = -1;
+          removeClientFromRoom(room, slot);
           close(fd);
           fds[slot].fd = -1;
           continue;
@@ -332,13 +325,7 @@ int main(void) {
 
     // removes the client from the gameroom they're in and reopens that spot
     if (roomID != -1) {  // was the client actuall in that room?
-      for (int r = 0; r < MAX_ROOMS; r++) {
-        if (lobbyList[r].roomID == roomID) {
-          lobbyList[r].currentPlayers--;
-          break;
-        }
-      }
-      clientToRoomArray[i] = -1;
+      removeClientFromRoom(findRoom(roomID), i);
     }
 
     if (fds[i].fd != -1) close(fds[i].fd);

@@ -19,6 +19,10 @@ void init_roomAndLobbies() {
     lobbyList[i].active = false;
     lobbyList[i].currentPlayers = 0;
     lobbyList[i].roomID = -1;
+
+    for (int slot = 0; slot < MAX_PER_ROOM; slot++) {
+      lobbyList[i].slots[slot] = -1;  // no one takes slot initially
+    }
   }
 }
 
@@ -62,6 +66,9 @@ bool init_gameRoom(GameRoom* room, int roomID, const WordBank* bank) {
   room->roomID = roomID;
   room->currentPlayers = 0;
   room->active = true;
+  for (int slot = 0; slot < MAX_PER_ROOM; slot++) {
+    room->slots[slot] = -1;  // no one takes slot initially
+  }
   return true;
 }
 
@@ -110,20 +117,54 @@ bool moveClientToRoom(int slot, int targetRoomID) {
     return false;
   }
 
+  if (clientToRoomArray[slot] == targetRoomID) {
+    printf("Uhh moving to the same room count as success?\n");
+    return true;
+  }
+
   if (targetRoom->currentPlayers >= MAX_PER_ROOM) {
     printf("The room you're trying to move to is full\n");
     return false;
   }
 
-  int oldRoomID = clientToRoomArray[slot];  // the room theyre currently in
+  int oldRoomID = clientToRoomArray[slot];  // the room they're currently in
   if (oldRoomID != -1) {                    // if they were in a valid room
     GameRoom* oldRoom = findRoom(oldRoomID);
-    if (oldRoom != NULL && oldRoom->currentPlayers > 0) {
-      oldRoom->currentPlayers--;
-    }
+    removeClientFromRoom(oldRoom, slot);
   }
 
   targetRoom->currentPlayers++;
+  for (int j = 0; j < MAX_PER_ROOM; j++) {
+    if (targetRoom->slots[j] == -1) {
+      // Take the empty slot
+      targetRoom->slots[j] = slot;
+      break;
+    }
+  }
+
   clientToRoomArray[slot] = targetRoomID;
   return true;
+}
+
+/**
+ * Removes a client from a room and frees their slot.
+ *
+ * \param room The room the client is leaving, or NULL if unavailable.
+ * \param clientSlot Index of the client in clientToRoomArray.
+ */
+void removeClientFromRoom(GameRoom* room, int clientSlot) {
+  if (room != NULL) {
+    for (int i = 0; i < MAX_PER_ROOM; i++) {
+      if (room->slots[i] == clientSlot) {
+        // Mark empty
+        room->slots[i] = -1;
+        if (room->currentPlayers > 0) {
+          room->currentPlayers--;
+        }
+        break;
+      }
+    }
+  }
+
+  clientToRoomArray[clientSlot] = -1;
 }
