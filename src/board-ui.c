@@ -315,7 +315,8 @@ void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team,
           }
           char word_buffer[MAX_WORD_LENGTH + 1];
           // this prints the word in the middle of the box
-          snprintf(word_buffer, sizeof(word_buffer), "%.*s", max_word_len, tile.word ? tile.word : "???");
+          snprintf(word_buffer, sizeof(word_buffer), "%.*s", max_word_len,
+                   tile.word ? tile.word : "???");
 
           // calculations to get the word to appear in the center of each box
           int text_row = top + box_height / 2;
