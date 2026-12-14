@@ -18,8 +18,8 @@
 
 static struct pollfd fds[MAX_POLL_FDS];
 static MessageReader readers[MAX_POLL_FDS];
-static nfds_t fds_length = 1;         // initially, only fds[0] is in use
-// Adapted from p2pchat lab
+static nfds_t fds_length = 1;  // initially, only fds[0] is in use
+
 /**
  * Send message payload to every sockets with one exclusion.
  *

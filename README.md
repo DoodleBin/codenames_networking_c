@@ -36,7 +36,11 @@ Update as you make changes.
 │   ├── message.h           # Declares shared messaging functions
 │   ├── game.c              # Game rules and logic
 │   ├── game.h              # Declares shared game functions
-│   └── [add file]          # to your heart's desire (maybe logic for rooms, game engine)
+│   ├── protocol.c          # Formats and parses game-state messages
+│   ├── protocol.h          # Declares game-state message functions
+│   ├── room.c              # Manages room creation and player membership
+│   ├── room.h              # Declares room types, limits, and functions
+│   └── [add file]          # to your heart's desire
 └── words/                  # Word lists for board generation
     └── wordlisteng.txt     # 400 English words used to generate each room’s 5×5 board
 ```
