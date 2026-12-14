@@ -150,12 +150,12 @@ bool move_client_to_room(int slot, int targetRoomID) {
  * Removes a client from a room and frees their slot.
  *
  * \param room The room the client is leaving, or NULL if unavailable.
- * \param clientSlot Index of the client in client_to_room_array.
+ * \param client_slot Index of the client in client_to_room_array.
  */
-void remove_client_from_room(GameRoom* room, int clientSlot) {
+void remove_client_from_room(GameRoom* room, int client_slot) {
   if (room != NULL) {
     for (int i = 0; i < MAX_PER_ROOM; i++) {
-      if (room->slots[i] == clientSlot) {
+      if (room->slots[i] == client_slot) {
         // Mark empty
         room->slots[i] = -1;
         if (room->current_players_count > 0) {
@@ -166,5 +166,60 @@ void remove_client_from_room(GameRoom* room, int clientSlot) {
     }
   }
 
-  client_to_room_array[clientSlot] = -1;
+  client_to_room_array[client_slot] = -1;
 }
+
+/**
+ * Returns the client's room slot (0–3), or -1 if not found.
+ *
+ * \param room The room the client is at, or NULL if unavailable.
+ * \param client_slot  Index of the client in client_to_room_array.
+ *
+ * \return The client's room slot (0–3), or -1 if not found.
+ */
+int find_client_room_slot(const GameRoom* room, int client_slot) {
+  if (client_slot < 0) return -1;
+
+  if (room == NULL) return -1;
+
+  for (int i = 0; i < MAX_PER_ROOM; i++) {
+    if (room->slots[i] == client_slot) {
+      return i;
+    }
+  }
+
+  // Still can't find it
+  return -1;
+}
+
+// ------------------- Notice ------------------
+// THIS IS SPECIFIC TO A 4-PEOPLE GAME SO IF WE CHANGE THAT THIS HAS TO SCALE ACCORDINGLY
+// Assignment will always be like this:
+//
+// Room slot	 Team	     Role
+// 0	         Red	     Spymaster
+// 1	         Red	     Guesser
+// 2	         Blue	     Spymaster
+// 3	         Blue	     Guesser
+//
+/**
+ * Derives the team from a valid room slot: 0 and 1 are RED, 2 and 3 are BLUE.
+ *
+ * \param room_slot 0, 1, 2, 3 index into slots of a game room
+ * \return RED or BLUE
+ */
+TileIdentity room_slot_team(int room_slot) {
+  return room_slot < 2 ? RED : BLUE;
+}
+
+/**
+ * Derives the role from a valid room slot: 0 and 2 are SPYMASTERs, 1 and 3  are GUESSERs.
+ *
+ * \param room_slot 0, 1, 2, 3 index into slots of a game room
+ * \return SPYMASTER or GUESSER
+ */
+PlayerRole room_slot_role(int room_slot) {
+  return room_slot % 2 == 0 ? SPYMASTER : GUESSER;
+}
+//
+// ---------------- End of notice ----------------
