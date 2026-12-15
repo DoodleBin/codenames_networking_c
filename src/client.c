@@ -93,7 +93,7 @@ static bool key_string_to_array(const char* body, TileIdentity key_array[BOARD_W
       return false;
     }
 
-    // Matches the characters to their correct colors 
+    // Matches the characters to their correct colors
     if (c == '0') {
       key_array[i] = RED;
     } else if (c == '1') {
@@ -158,7 +158,7 @@ int main(int argc, char* argv[]) {
   }
 
   // starts the ui ncurses
-  ui_init(handle_user_input);
+  ui_init();
 
   // Temporary test board until the server sends game state
   WordBank bank;
@@ -240,10 +240,10 @@ int main(int argc, char* argv[]) {
         // "STATE " so we parse it as game state instead of chat
         if (strncmp(reader.body, "STATE ", 6) == 0) {
           if (parse_game_state(reader.body, &serverGame, boardWords)) {
+            add_spymaster_colors(&serverGame);  // color all the tiles for the spymaster!
 
-            add_spymaster_colors(&serverGame); // color all the tiles for the spymaster!
-
-            const char* team = "BLUE"; // default team color is blue, next change it if this is false
+            const char* team =
+                "BLUE";  // default team color is blue, next change it if this is false
             if (serverGame.active_team == RED) {
               team = "RED";
             }
@@ -267,7 +267,7 @@ int main(int argc, char* argv[]) {
           if (key_string_to_array(reader.body, spymaster_key)) {
             has_spymaster_key = true;
             is_spymaster = true;
-            add_spymaster_colors(&serverGame); // add ke colors onto the board
+            add_spymaster_colors(&serverGame);  // add ke colors onto the board
 
             if (serverGame.tiles[0].word != NULL) {
               const char* team = "BLUE";
@@ -275,30 +275,31 @@ int main(int argc, char* argv[]) {
                 team = "RED";
               }
 
-              char clue_text[128]; 
-              if (serverGame.phase == WAITING_FOR_CLUE) { 
+              char clue_text[128];
+              if (serverGame.phase == WAITING_FOR_CLUE) {
                 snprintf(clue_text, sizeof(clue_text), "Waiting for a clue");
-              } else { 
+              } else {
                 snprintf(clue_text, sizeof(clue_text), "%s (%d guesses left)", serverGame.clue,
                          serverGame.guesses_left);
               }
 
-              ui_draw_board(&serverGame, is_spymaster, team, clue_text); // draw our board in the nspymaster view
+              ui_draw_board(&serverGame, is_spymaster, team,
+                            clue_text);  // draw our board in the nspymaster view
             }
-          } else { 
+          } else {
             ui_display("system", "Invalid spymaster key received.");
           }
-          } else {
+        } else {
           // Chat handling
           char* separator =
               strchr(reader.body, '\n');  // new line that separates the name from message
-          
+
           const char* message_text = reader.body;
-          if (separator != NULL) { 
-            message_text = separator + 1; // skips past our sender line
+          if (separator != NULL) {
+            message_text = separator + 1;  // skips past our sender line
           }
 
-          //gives certain permissions based on your role
+          // gives certain permissions based on your role
           if (strstr(message_text, "spymaster.") != NULL) {
             is_spymaster = true;
           } else if (strstr(message_text, "guesser.") != NULL) {
@@ -312,7 +313,7 @@ int main(int argc, char* argv[]) {
           } else {
             ui_display("server", message_text);
           }
-        } 
+        }
 
         reader = (MessageReader){0};
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
