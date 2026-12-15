@@ -26,6 +26,31 @@ static struct pollfd fds[MAX_POLL_FDS];
 static MessageReader readers[MAX_POLL_FDS];
 static nfds_t fds_length = 1;  // initially, only fds[0] is in use
 
+// ---------- Player information ----------
+
+// The connection slot identifies the client. The room slot determines their role.
+static GameRoom* get_player_context(int client_slot, TileIdentity* team, PlayerRole* role) {
+  int fd = fds[client_slot].fd;
+  int room_id = client_to_room_array[client_slot];
+  GameRoom* room = room_id == -1 ? NULL : find_room_by_id(room_id);
+
+  if (room == NULL) {
+    send_message(fd, "You are not in a room.");
+    return NULL;
+  }
+
+  // Find the client's position in this room
+  int room_slot = find_client_room_slot(room, client_slot);
+  if (room_slot == -1) {
+    send_message(fd, "Could not find player in room.");
+    return NULL;
+  }
+
+  *team = room_slot_team(room_slot);
+  *role = room_slot_role(room_slot);
+  return room;
+}
+
 // ---------- Sending messages ----------
 
 /**
@@ -140,56 +165,84 @@ static int send_spymaster_key(int fd, const Game* game) {
  *
  * \return 0 if success; -1 otherwise.
  */
-static int send_player_assignment(int fd, const GameRoom* room, int client_slot) {
-  int room_slot = find_client_room_slot(room, client_slot);
-  if (room_slot == -1) {
-    return -1;
-  }
-
-  // Derive team and role for this player
-  TileIdentity team = room_slot_team(room_slot);
-  PlayerRole role = room_slot_role(room_slot);
-
-  // Write the announcement
+static int send_player_assignment(int fd, TileIdentity team, PlayerRole role) {
   char response[64];
   snprintf(response, sizeof(response), "You are the %s %s.", team == RED ? "Red" : "Blue",
            role == SPYMASTER ? "spymaster" : "guesser");
+  return send_message(fd, response);
+}
 
-  // Send to the client of this player so they know who they are
-  if (send_message(fd, response) == -1) return -1;
+// Resolve membership once so the board, assignment and key all refer to the same room
+static int send_room_info(int slot) {
+  TileIdentity team;
+  PlayerRole role;
+  GameRoom* room = get_player_context(slot, &team, &role);
+  if (room == NULL) return -1;
 
-  // Only spymasters receive the secret key
-  if (role == SPYMASTER) {
-    return send_spymaster_key(fd, &room->game);
-  }
+  int fd = fds[slot].fd;
+  if (send_game_state(fd, &room->game) == -1) return -1;
+  if (send_player_assignment(fd, team, role) == -1) return -1;
 
+  // Only spymasters receive the private key.
+  if (role == SPYMASTER) return send_spymaster_key(fd, &room->game);
   return 0;
 }
 
-// ---------- Game commands ----------
+// ---------- Room commands ----------
 
-// The connection slot identifies the client. The room slot determines their role.
-static GameRoom* get_player_context(int client_slot, TileIdentity* team, PlayerRole* role) {
-  int fd = fds[client_slot].fd;
-  int room_id = client_to_room_array[client_slot];
-  GameRoom* room = room_id == -1 ? NULL : find_room_by_id(room_id);
+// Both create and join finish by sending the new room's information
+static void confirm_room_entry(int slot, int room_id, const char* action) {
+  char response[64];
+  snprintf(response, sizeof(response), "%s Room %d.", action, room_id);
 
-  if (room == NULL) {
-    send_message(fd, "You are not in a room.");
-    return NULL;
+  // send_room_info also send game state and player assignment
+  if (send_message(fds[slot].fd, response) == -1 || send_room_info(slot) == -1) {
+    shutdown(fds[slot].fd, SHUT_RDWR);
   }
-
-  // Find the client's position in this room
-  int room_slot = find_client_room_slot(room, client_slot);
-  if (room_slot == -1) {
-    send_message(fd, "Could not find player in room.");
-    return NULL;
-  }
-
-  *team = room_slot_team(room_slot);
-  *role = room_slot_role(room_slot);
-  return room;
 }
+
+// Call when user wants to create a game room
+static void handle_create(int slot, WordBank* bank) {
+  int new_room_id = add_new_game_room(bank);
+
+  if (new_room_id == -1) {
+    send_message(fds[slot].fd, "Could not create room.");
+    return;
+  }
+
+  if (!move_client_to_room(slot, new_room_id)) {
+    // Release the unused room slot
+    GameRoom* room = find_room_by_id(new_room_id);
+    if (room != NULL && room->current_players_count == 0) {
+      room->active = false;
+      room->room_id = -1;
+    }
+    send_message(fds[slot].fd, "Could not join new room.");
+    return;
+  }
+
+  confirm_room_entry(slot, new_room_id, "Created and joined");
+}
+
+// Call when user wants to join a game room
+static void handle_join(int slot, const char* number) {
+  char* end;
+  errno = 0;
+  long room_id = strtol(number, &end, 10);
+  if (errno == ERANGE || end == number || *end != '\0' || room_id < 0 || room_id > INT_MAX) {
+    send_message(fds[slot].fd, "Usage: join <room_id>");
+    return;
+  }
+
+  if (!move_client_to_room(slot, (int)room_id)) {
+    send_message(fds[slot].fd, "Room does not exist or is full.");
+    return;
+  }
+
+  confirm_room_entry(slot, (int)room_id, "Joined");
+}
+
+// ---------- Game commands ----------
 
 /**
  * Handle a clue command from a connected client.
@@ -347,6 +400,25 @@ static void handle_guess(int client_slot, const char* arguments) {
   }
 }
 
+// ---------- Connection management ----------
+
+// Release the room membership before making the connection slot reusable
+static void disconnect_client(int slot) {
+  if (fds[slot].fd == -1) return;
+
+  int room_id = client_to_room_array[slot];
+  if (room_id != -1) {
+    GameRoom* room = find_room_by_id(room_id);
+    if (room != NULL) remove_client_from_room(room, slot);
+  }
+
+  close(fds[slot].fd);
+  fds[slot] = (struct pollfd){.fd = -1};
+  readers[slot] = (MessageReader){0};
+  client_to_room_array[slot] = -1;
+  printf("Client %d disconnected.\n", slot);
+}
+
 // ---------- Server event loop ----------
 
 // Adapted from p2pchat lab
@@ -394,54 +466,11 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
           // Client wants to create a new room
           if (strcmp(messageCommand, "create") == 0) {
-            int new_room_id = add_new_game_room(bank);
-
-            if (new_room_id == -1) {
-              send_message(fds[i].fd, "Could not create room.");
-            } else if (!move_client_to_room(i, new_room_id)) {
-              send_message(fds[i].fd, "Could not join new room.");
-
-              // Release the unused room slot
-              GameRoom* room = find_room_by_id(new_room_id);
-              if (room != NULL && room->current_players_count == 0) {
-                room->active = false;
-                room->room_id = -1;
-              }
-            } else {
-              GameRoom* room = find_room_by_id(new_room_id);
-
-              char response[64];
-              snprintf(response, sizeof(response), "Created and joined Room %d.", new_room_id);
-
-              send_message(fds[i].fd, response);
-              send_game_state(fds[i].fd, &room->game);
-              send_player_assignment(fds[i].fd, room, i);
-            }
+            handle_create(i, bank);
 
             // Client wants to join an existing room
           } else if (strncmp(messageCommand, "join ", 5) == 0) {
-            const char* number = messageCommand + 5;
-            char* end;
-
-            errno = 0;
-            long targetRoomID = strtol(number, &end, 10);
-
-            if (errno == ERANGE || end == number || *end != '\0' || targetRoomID < 0 ||
-                targetRoomID > INT_MAX) {
-              send_message(fds[i].fd, "Usage: join <room_id>");
-            } else if (move_client_to_room(i, (int)targetRoomID)) {
-              GameRoom* room = find_room_by_id((int)targetRoomID);
-
-              char response[64];
-              snprintf(response, sizeof(response), "Joined Room %d.", room->room_id);
-
-              send_message(fds[i].fd, response);
-              send_game_state(fds[i].fd, &room->game);
-              send_player_assignment(fds[i].fd, room, i);
-
-            } else {
-              send_message(fds[i].fd, "Room does not exist or is full.");
-            }
+            handle_join(i, messageCommand + 5);
 
             // Client wants to see all the existing rooms
           } else if (strcmp(messageCommand, "rooms") == 0) {
@@ -488,15 +517,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
         }
       }
 
-      int room_id = client_to_room_array[i];
-      if (room_id != -1) {
-        remove_client_from_room(find_room_by_id(room_id), i);
-      }
-
-      // The client disconnected, or its socket had an error
-      close(fds[i].fd);
-      fds[i].fd = -1;
-      printf("Client %lu disconnected.\n", (unsigned long)i);
+      disconnect_client(i);
     }
 
     // Now check to see if we have a waiting new client. The server socket is always at
@@ -540,36 +561,21 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
       // Initially place the client in the default room
       if (move_client_to_room(slot, DEFAULT_ROOM_ID)) {
-        GameRoom* room = find_room_by_id(DEFAULT_ROOM_ID);
-
-        if (send_game_state(fd, &room->game) == -1) {
-          perror("send_game_state failed");
-          remove_client_from_room(room, slot);
-          close(fd);
-          fds[slot].fd = -1;
-          continue;
+        if (send_room_info(slot) == -1 ||
+            send_message(fd, "Type: create, join <room number>, rooms") == -1) {
+          disconnect_client(slot);
+          return 0;
         }
-
-        if (send_player_assignment(fd, room, slot) == -1) {
-          perror("send_player_assignment failed");
-          remove_client_from_room(room, slot);
-          close(fd);
-          fds[slot].fd = -1;
-          continue;
-        }
-
-        send_message(fd, "Type: create, join <room number>, rooms");
-      } else {
-        // Allow the client to create or join another room
-        send_message(fd, "Default room is full.");
+      } else if (send_message(fd, "Default room is full.") == -1) {
+        disconnect_client(slot);
+        return 0;
       }
 
       // Only increase the length if we added a slot at the end
-      if (slot == fds_length) {
-        fds_length++;
-      }
+      if (slot == fds_length) fds_length++;
 
       printf("Client connected in slot %lu.\n", (unsigned long)slot);
+      return 0;
     }
   }
 }
@@ -628,16 +634,9 @@ int main(void) {
 
   int result = poll_worker(server_socket_fd, &bank);
 
-  for (nfds_t i = 0; i < fds_length; i++) {
-    int room_id = client_to_room_array[i];
-
-    // removes the client from the gameroom they're in and reopens that spot
-    if (room_id != -1) {  // was the client actuall in that room?
-      remove_client_from_room(find_room_by_id(room_id), i);
-    }
-
-    if (fds[i].fd != -1) close(fds[i].fd);
+  for (nfds_t i = 1; i < fds_length; i++) {
+    disconnect_client(i);
   }
-
+  close(server_socket_fd);
   return result;
 }
