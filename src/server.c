@@ -168,6 +168,29 @@ static int send_player_assignment(int fd, const GameRoom* room, int client_slot)
 
 // ---------- Game commands ----------
 
+// The connection slot identifies the client. The room slot determines their role.
+static GameRoom* get_player_context(int client_slot, TileIdentity* team, PlayerRole* role) {
+  int fd = fds[client_slot].fd;
+  int room_id = client_to_room_array[client_slot];
+  GameRoom* room = room_id == -1 ? NULL : find_room_by_id(room_id);
+
+  if (room == NULL) {
+    send_message(fd, "You are not in a room.");
+    return NULL;
+  }
+
+  // Find the client's position in this room
+  int room_slot = find_client_room_slot(room, client_slot);
+  if (room_slot == -1) {
+    send_message(fd, "Could not find player in room.");
+    return NULL;
+  }
+
+  *team = room_slot_team(room_slot);
+  *role = room_slot_role(room_slot);
+  return room;
+}
+
 /**
  * Handle a clue command from a connected client.
  *
@@ -179,25 +202,11 @@ static int send_player_assignment(int fd, const GameRoom* room, int client_slot)
 static void handle_clue(int client_slot, const char* arguments) {
   int fd = fds[client_slot].fd;
 
-  // Find the client's current room
-  int room_id = client_to_room_array[client_slot];
-  GameRoom* room = find_room_by_id(room_id);
-
-  if (room == NULL) {
-    send_message(fd, "You are not in a room.");
-    return;
-  }
-
-  // Find the client's position in this room
-  int room_slot = find_client_room_slot(room, client_slot);
-  if (room_slot == -1) {
-    send_message(fd, "Could not find player in room.");
-    return;
-  }
-
-  // Derive team and role
-  TileIdentity team = room_slot_team(room_slot);
-  PlayerRole role = room_slot_role(room_slot);
+  // Get player's team, role and room
+  TileIdentity team;
+  PlayerRole role;
+  GameRoom* room = get_player_context(client_slot, &team, &role);
+  if (room == NULL) return;
 
   // Separate the clue word from the count
   const char* space = strchr(arguments, ' ');
@@ -257,8 +266,7 @@ static void handle_clue(int client_slot, const char* arguments) {
       return;
 
     case CLUE_SUCCESS:
-      broadcast_game_state(room);
-      return;
+      break;
   }
 
   // Everyone in this room needs the updated clue
@@ -276,25 +284,11 @@ static void handle_clue(int client_slot, const char* arguments) {
 static void handle_guess(int client_slot, const char* arguments) {
   int fd = fds[client_slot].fd;
 
-  // Find the client's current room
-  int room_id = client_to_room_array[client_slot];
-  GameRoom* room = find_room_by_id(room_id);
-
-  if (room == NULL) {
-    send_message(fd, "You are not in a room.");
-    return;
-  }
-
-  // Find the client's position in this room
-  int room_slot = find_client_room_slot(room, client_slot);
-  if (room_slot == -1) {
-    send_message(fd, "Could not find player in room.");
-    return;
-  }
-
-  // Derive team and role
-  TileIdentity team = room_slot_team(room_slot);
-  PlayerRole role = room_slot_role(room_slot);
+  // Get player's team, role and room
+  TileIdentity team;
+  PlayerRole role;
+  GameRoom* room = get_player_context(client_slot, &team, &role);
+  if (room == NULL) return;
 
   // Parse the tile number
   char* end;
