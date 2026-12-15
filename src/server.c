@@ -461,14 +461,8 @@ static int accept_client(int server_socket_fd) {
 
   client_to_room_array[slot] = -1;
 
-  // Initially place the client in the default room
-  if (move_client_to_room(slot, DEFAULT_ROOM_ID)) {
-    if (send_room_info(slot) == -1 ||
-        send_message(fd, "Type: create, join <room number>, rooms") == -1) {
-      disconnect_client(slot);
-      return 0;
-    }
-  } else if (send_message(fd, "Default room is full.") == -1) {
+  // Initially place the client in the lobby
+  if (send_message(fd, "Type: create, join <room number>, rooms") == -1) {
     disconnect_client(slot);
     return 0;
   }

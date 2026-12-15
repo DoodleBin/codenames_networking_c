@@ -50,7 +50,7 @@ static void init_board_colors(void) {
   init_pair(PAIR_RED, COLOR_RED, -1);
   init_pair(PAIR_BLUE, COLOR_BLUE, -1);
   init_pair(PAIR_NEUTRAL, COLOR_WHITE, -1);
-  init_pair(PAIR_ASSASSIN, COLOR_BLACK, COLOR_RED);
+  init_pair(PAIR_ASSASSIN, COLOR_YELLOW, -1);
   are_colors_ready = true;
 }
 
@@ -70,25 +70,6 @@ static int pick_tile_color(TileIdentity identity) {
     return PAIR_ASSASSIN;
   } else {
     return PAIR_NEUTRAL;
-  }
-}
-
-/**
- * Helper function to pick the single-character tag for a tile identity.
- *
- * \param identity The identity of the tile (RED, BLUE, NEUTRAL, or ASSASSIN)
- *
- * \return 'R', 'B', 'A', or 'N' corresponding to the tile identity.
- */
-static char pick_tile_tag(TileIdentity identity) {
-  if (identity == RED) {
-    return 'R';
-  } else if (identity == BLUE) {
-    return 'B';
-  } else if (identity == ASSASSIN) {
-    return 'A';
-  } else {
-    return 'N';
   }
 }
 
@@ -274,21 +255,19 @@ void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team,
 
           bool show_tag = tile.revealed || is_spymaster == true;
           int color_pair = PAIR_NEUTRAL;
-          char tag = 'N';
 
-          // sets our color and tag for the tile
+          // sets our color for the tile
           if (show_tag) {
             color_pair = pick_tile_color(tile.identity);
-            tag = pick_tile_tag(tile.identity);
           }
 
-          // turns on the color tag so that we can draw the tile the right way
+          // draw the tile the right way
           //  wattron is part of ncurses, it handles things like bold and colors for a window
           if (show_tag) {
             wattron(board_win, COLOR_PAIR(color_pair));
           }
           // this just makes the text on the tile bolded if it's been revealed already in the game
-          if (tile.revealed || (is_spymaster && tile.identity == ASSASSIN)) {
+          if (tile.revealed) {
             wattron(board_win, A_BOLD);
           }
 
@@ -303,11 +282,8 @@ void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team,
           mvwaddch(board_win, bottom, left, ACS_LLCORNER);
           mvwaddch(board_win, bottom, right, ACS_LRCORNER);
 
-          // Card number and optional role tag
+          // Card number
           mvwprintw(board_win, top, left + 1, "%02d", idx + 1);
-          if (show_tag) {
-            mvwprintw(board_win, top, right - 3, "[%c]", tag);
-          }
 
           int max_word_len = box_width - 2;
           if (max_word_len < 1) {

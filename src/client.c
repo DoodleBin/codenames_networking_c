@@ -16,7 +16,8 @@
 #include "socket.h"
 
 #define MAX_LINE 256
-#define DEFAULT_ROOM_ID 0
+#define KEY_PREFIX "KEY:"
+#define KEY_PREFIX_LENGTH (sizeof(KEY_PREFIX) - 1)
 
 // Acknowledgements:
 // sig_atomic_t :
@@ -24,12 +25,14 @@
 // // https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in
 // linux
 
+static bool is_spymaster = false;
+static bool has_spymaster_key = false;
+static TileIdentity spymaster_key[BOARD_WORDS];
 static volatile sig_atomic_t keep_running =
     1;                     // stops the (keep_running && !done) loop once user presses CTRL + C
 static bool done = false;  // signal to exit the main loop when someone types quit
 static int sock_fd = -1;   // starts in disconnected stats
 static char player_name[64] = "player";
-static int current_room = DEFAULT_ROOM_ID;
 
 /**
  * Signal handler for SIGINT to stop the main loop - for when someone presses CTRL + C
@@ -61,6 +64,68 @@ static void handle_user_input(const char* line) {
     }
   } else {
     ui_display(player_name, line);
+  }
+}
+
+/**
+ * Changes the spymaster key string into the key_array array of tile identities
+ *
+ * \param key_str string that has 25 digits that represent our tile identities.
+ * \param key_array array of length that now has the TileIdentity values.
+ *
+ * \return true if the key string is a real key string and the conversion worked
+ */
+static bool key_string_to_array(const char* body, TileIdentity key_array[BOARD_WORDS]) {
+  if (strncmp(body, KEY_PREFIX, KEY_PREFIX_LENGTH) != 0) {
+    return false;
+  }
+
+  // Skips "KEY:" and grabs our 25 identity characters
+  const char* key_chars = body + KEY_PREFIX_LENGTH;
+  if (strlen(key_chars) != BOARD_WORDS) {
+    return false;
+  }
+
+  for (int i = 0; i < BOARD_WORDS; i++) {
+    char c = key_chars[i];
+
+    if (c < '0' || c > '3') {
+      return false;
+    }
+
+    // Matches the characters to their correct colors 
+    if (c == '0') {
+      key_array[i] = RED;
+    } else if (c == '1') {
+      key_array[i] = BLUE;
+    } else if (c == '2') {
+      key_array[i] = NEUTRAL;
+    } else {
+      key_array[i] = ASSASSIN;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Fills in unrevealed tile colors on the client board when playing as spymaster
+ *
+ * \param game the game whose tiles need to be updated
+ */
+static void add_spymaster_colors(Game* game) {
+  if (game == NULL) {
+    return;
+  }
+
+  if (!is_spymaster || !has_spymaster_key) {
+    return;
+  }
+
+  for (int i = 0; i < BOARD_WORDS; i++) {
+    if (!game->tiles[i].revealed) {
+      game->tiles[i].identity = spymaster_key[i];
+    }
   }
 }
 
@@ -175,7 +240,13 @@ int main(int argc, char* argv[]) {
         // "STATE " so we parse it as game state instead of chat
         if (strncmp(reader.body, "STATE ", 6) == 0) {
           if (parse_game_state(reader.body, &serverGame, boardWords)) {
-            const char* team = serverGame.active_team == RED ? "RED" : "BLUE";
+
+            add_spymaster_colors(&serverGame); // color all the tiles for the spymaster!
+
+            const char* team = "BLUE"; // default team color is blue, next change it if this is false
+            if (serverGame.active_team == RED) {
+              team = "RED";
+            }
 
             char clueText[128];
 
@@ -188,24 +259,62 @@ int main(int argc, char* argv[]) {
             }
 
             // Give the clue message to our ui
-            ui_draw_board(&serverGame, false, team, clueText);
+            ui_draw_board(&serverGame, is_spymaster, team, clueText);
           } else {
             ui_display("system", "Invalid game state received.");
           }
-        } else {
+        } else if (strncmp(reader.body, KEY_PREFIX, KEY_PREFIX_LENGTH) == 0) {
+          if (key_string_to_array(reader.body, spymaster_key)) {
+            has_spymaster_key = true;
+            is_spymaster = true;
+            add_spymaster_colors(&serverGame); // add ke colors onto the board
+
+            if (serverGame.tiles[0].word != NULL) {
+              const char* team = "BLUE";
+              if (serverGame.active_team == RED) {
+                team = "RED";
+              }
+
+              char clue_text[128]; 
+              if (serverGame.phase == WAITING_FOR_CLUE) { 
+                snprintf(clue_text, sizeof(clue_text), "Waiting for a clue");
+              } else { 
+                snprintf(clue_text, sizeof(clue_text), "%s (%d guesses left)", serverGame.clue,
+                         serverGame.guesses_left);
+              }
+
+              ui_draw_board(&serverGame, is_spymaster, team, clue_text); // draw our board in the nspymaster view
+            }
+          } else { 
+            ui_display("system", "Invalid spymaster key received.");
+          }
+          } else {
           // Chat handling
           char* separator =
               strchr(reader.body, '\n');  // new line that separates the name from message
+          
+          const char* message_text = reader.body;
+          if (separator != NULL) { 
+            message_text = separator + 1; // skips past our sender line
+          }
+
+          //gives certain permissions based on your role
+          if (strstr(message_text, "spymaster.") != NULL) {
+            is_spymaster = true;
+          } else if (strstr(message_text, "guesser.") != NULL) {
+            is_spymaster = false;
+            has_spymaster_key = false;
+          }
 
           if (separator != NULL) {
             *separator = '\0';  // splits sender name and message text (separator + 1)
-            ui_display(reader.body, separator + 1);
+            ui_display(reader.body, message_text);
           } else {
-            ui_display("server", reader.body);
+            ui_display("server", message_text);
           }
-        }
+        } 
 
-        reader = (MessageReader){0};  // resets the reader
+        reader = (MessageReader){0};
       } else if (status == MESSAGE_CLOSED || status == MESSAGE_ERROR) {
         ui_display("system", status == MESSAGE_CLOSED ? "Server closed connection."
                                                       : "Could not receive message.");
