@@ -482,6 +482,54 @@ static int accept_client(int server_socket_fd) {
   return 0;
 }
 
+// ---------- Message handling -----------
+
+static void handle_message(int slot, const char* message, WordBank* bank) {
+  const char* newline = strchr(message, '\n');  // finds first newline
+
+  // Expected message format: username\nmessage
+  if (newline == NULL) {
+    send_message(fds[slot].fd, "Invalid message format.");
+    return;
+  }
+
+  // Skip over the username and newline
+  const char* messageCommand = newline + 1;  // command the client typed, separate from their name
+
+  printf("Client %lu: %s\n", (unsigned long)slot, message);
+
+  // Client wants to create a new room
+  if (strcmp(messageCommand, "create") == 0) {
+    handle_create(slot, bank);
+
+    // Client wants to join an existing room
+  } else if (strncmp(messageCommand, "join ", 5) == 0) {
+    handle_join(slot, messageCommand + 5);
+
+    // Client wants to see all the existing rooms
+  } else if (strcmp(messageCommand, "rooms") == 0) {
+    handle_rooms(slot);
+
+    // Client wants to give a clue
+  } else if (strncmp(messageCommand, "clue ", 5) == 0) {
+    handle_clue(slot, messageCommand + 5);
+
+    // Client wants to guess a tile
+  } else if (strncmp(messageCommand, "guess ", 6) == 0) {
+    handle_guess(slot, messageCommand + 6);
+
+    // Missing command arguments for clue or guess
+  } else if (strcmp(messageCommand, "clue") == 0) {
+    send_message(fds[slot].fd, "Usage: clue <word> <count>");
+  } else if (strcmp(messageCommand, "guess") == 0) {
+    send_message(fds[slot].fd, "Usage: guess <tile_number>");
+
+    // Otherwise, treat the input as a normal chat message
+  } else {
+    broadcast(fds, fds_length, message, -1, client_to_room_array[slot]);
+  }
+}
+
 // ---------- Server event loop ----------
 
 // Adapted from p2pchat lab
@@ -509,63 +557,19 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
       if (fds[i].revents & POLLIN) {
         MessageStatus status = receive_message(fds[i].fd, &readers[i]);
 
-        // Handle different message states
+        // Handle message
         if (status == MESSAGE_READY) {
-          const char* message = readers[i].body;  // whole line of text from client (name + message)
-          char* newline = strchr(message, '\n');  // finds first newline
-
-          // Expected message format: username\nmessage
-          if (newline == NULL) {
-            send_message(fds[i].fd, "Invalid message format.");
-            readers[i] = (MessageReader){0};
-            continue;
-          }
-
-          // Skip over the username and newline
-          const char* messageCommand =
-              newline + 1;  // command the client typed, separate from their name
-
-          printf("Client %lu: %s\n", (unsigned long)i, message);
-
-          // Client wants to create a new room
-          if (strcmp(messageCommand, "create") == 0) {
-            handle_create(i, bank);
-
-            // Client wants to join an existing room
-          } else if (strncmp(messageCommand, "join ", 5) == 0) {
-            handle_join(i, messageCommand + 5);
-
-            // Client wants to see all the existing rooms
-          } else if (strcmp(messageCommand, "rooms") == 0) {
-            handle_rooms(i);
-
-            // Client wants to give a clue
-          } else if (strncmp(messageCommand, "clue ", 5) == 0) {
-            handle_clue(i, messageCommand + 5);
-
-            // Client wants to guess a tile
-          } else if (strncmp(messageCommand, "guess ", 6) == 0) {
-            handle_guess(i, messageCommand + 6);
-
-            // Missing command arguments for clue or guess
-          } else if (strcmp(messageCommand, "clue") == 0) {
-            send_message(fds[i].fd, "Usage: clue <word> <count>");
-          } else if (strcmp(messageCommand, "guess") == 0) {
-            send_message(fds[i].fd, "Usage: guess <tile_number>");
-
-            // Otherwise, treat the input as a normal chat message
-          } else {
-            int room_id = client_to_room_array[i];
-
-            broadcast(fds, fds_length, message, -1, room_id);
-          }
+          handle_message(i, readers[i].body, bank);
 
           // Reset the reader for the next message
           readers[i] = (MessageReader){0};
           continue;
-        } else if (status == MESSAGE_PENDING) {
+
           // Keep the partial message and check the next client
+        } else if (status == MESSAGE_PENDING) {
           if (!(fds[i].revents & (POLLHUP | POLLERR))) continue;
+
+          // Handle error
         } else if (status == MESSAGE_ERROR) {
           perror("receive_message failed");
         }
