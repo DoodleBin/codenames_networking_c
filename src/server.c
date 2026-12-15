@@ -242,6 +242,20 @@ static void handle_join(int slot, const char* number) {
   confirm_room_entry(slot, (int)room_id, "Joined");
 }
 
+// Call when user wants to see all rooms
+static void handle_rooms(int slot) {
+  send_message(fds[slot].fd, "Open rooms:");
+  // loop through all active rooms and print them
+  for (int r = 0; r < MAX_ROOMS; r++) {
+    if (lobby[r].active) {
+      char singleRoom[64];
+      snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)", lobby[r].room_id,
+               lobby[r].current_players_count, MAX_PER_ROOM);
+      send_message(fds[slot].fd, singleRoom);
+    }
+  }
+}
+
 // ---------- Game commands ----------
 
 /**
@@ -523,16 +537,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
 
             // Client wants to see all the existing rooms
           } else if (strcmp(messageCommand, "rooms") == 0) {
-            send_message(fds[i].fd, "Open rooms:");
-            // loop through all active rooms and print them
-            for (int r = 0; r < MAX_ROOMS; r++) {
-              if (lobby[r].active) {
-                char singleRoom[64];
-                snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)", lobby[r].room_id,
-                         lobby[r].current_players_count, MAX_PER_ROOM);
-                send_message(fds[i].fd, singleRoom);
-              }
-            }
+            handle_rooms(i);
 
             // Client wants to give a clue
           } else if (strncmp(messageCommand, "clue ", 5) == 0) {
