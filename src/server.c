@@ -226,9 +226,33 @@ static void handle_clue(int client_slot, const char* arguments) {
   }
 
   // Let the game engine validate and process the clue
-  if (!game_give_clue(&room->game, team, role, clue, (int)count)) {
-    send_message(fd, "You cannot give this clue right now.");
-    return;
+  ClueResult result = game_give_clue(&room->game, team, role, clue, (int)count);
+
+  // Send the appropriate message to whoever send this clue
+  switch (result) {
+    case CLUE_WRONG_PHASE:
+      send_message(fd, "A clue has already been given this turn.");
+      return;
+
+    case CLUE_WRONG_PLAYER:
+      send_message(fd, "Only the active team's spymaster can give a clue.");
+      return;
+
+    case CLUE_INVALID_WORD:
+      send_message(fd, "Your clue must be a single valid word.");
+      return;
+
+    case CLUE_INVALID_COUNT:
+      send_message(fd, "Invalid clue count.");
+      return;
+
+    case CLUE_MATCHES_TILE:
+      send_message(fd, "Your clue cannot match an unrevealed word on the board.");
+      return;
+
+    case CLUE_SUCCESS:
+      broadcast_game_state(room);
+      return;
   }
 
   // Everyone in this room needs the updated clue

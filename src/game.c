@@ -188,27 +188,42 @@ bool game_reveal_tile(Game* game, int tile_number) {
  * \param clue String constant for the word in the clue given
  * \param count Number in the clue given
  *
- * \return true if successfully gave clue; false otherwise
+ * \return a ClueResult
  */
-bool game_give_clue(Game* game, TileIdentity team, PlayerRole role, const char* clue, int count) {
+ClueResult game_give_clue(Game* game,
+                          TileIdentity team,
+                          PlayerRole role,
+                          const char* clue,
+                          int count) {
   // Make sure a clue is given during valid time
-  if (game->phase != WAITING_FOR_CLUE) return false;
-  if (team != game->active_team || role != SPYMASTER) return false;
-  if (clue == NULL || count < 1 || count > BOARD_WORDS) return false;
+  if (game->phase != WAITING_FOR_CLUE) return CLUE_WRONG_PHASE;
+  if (team != game->active_team || role != SPYMASTER) return CLUE_WRONG_PLAYER;
+  if (clue == NULL) return CLUE_INVALID_WORD;
+  if (count < 1 || count > BOARD_WORDS) return CLUE_INVALID_COUNT;
 
   size_t length = strlen(clue);
-  if (length == 0 || length > MAX_WORD_LENGTH) return false;
+  if (length == 0 || length > MAX_WORD_LENGTH) return CLUE_INVALID_WORD;
 
   // A clue must be one word
   for (size_t i = 0; i < length; i++) {
-    if (isspace((unsigned char)clue[i])) return false;
+    if (isspace((unsigned char)clue[i])) return CLUE_INVALID_WORD;
+  }
+
+  // A clue cannot match any unrevealed word on the board
+  for (int i = 0; i < BOARD_WORDS; i++) {
+    const Tile* tile = &game->tiles[i];
+
+    // strcasecmp ignores capitalization
+    if (!tile->revealed && strcasecmp(clue, tile->word) == 0) {
+      return CLUE_MATCHES_TILE;
+    }
   }
 
   // All checks passed, so we can update the turn
   memcpy(game->clue, clue, length + 1);
   game->guesses_left = count;
   game->phase = GUESSING;
-  return true;
+  return CLUE_SUCCESS;
 }
 
 /**

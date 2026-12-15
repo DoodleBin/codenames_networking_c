@@ -17,6 +17,15 @@ typedef enum { RED = 0, BLUE = 1, NEUTRAL = 2, ASSASSIN = 3 } TileIdentity;
 typedef enum { WAITING_FOR_CLUE, GUESSING, GAME_OVER } TurnPhase;
 typedef enum { SPYMASTER, GUESSER } PlayerRole;
 
+typedef enum {
+  CLUE_SUCCESS,
+  CLUE_WRONG_PHASE,
+  CLUE_WRONG_PLAYER,
+  CLUE_INVALID_WORD,
+  CLUE_INVALID_COUNT,
+  CLUE_MATCHES_TILE
+} ClueResult;
+
 /**
  * The type of a tile on the board game
  */
@@ -112,10 +121,13 @@ bool game_reveal_tile(Game* game, int tile_number);
  * \param clue String constant for the word in the clue given
  * \param count Number in the clue given
  *
- * \return true if successfully gave clue; false otherwise
+ * \return a ClueResult
  */
-bool game_give_clue(Game* game, TileIdentity team, PlayerRole role, const char* clue, int count);
-
+ClueResult game_give_clue(Game* game,
+                          TileIdentity team,
+                          PlayerRole role,
+                          const char* clue,
+                          int count);
 /**
  * End the current turn and switch to the opposing team.
  *
