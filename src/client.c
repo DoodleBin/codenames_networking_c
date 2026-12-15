@@ -108,7 +108,6 @@ int main(int argc, char* argv[]) {
     } else if (!game_init(&testGame, &bank)) {
       ui_display("system", "Too few words to start a game.");
     } else {
-      game_reveal_tile(&testGame, 7);  // Temporarily reveal tile 7 for the UI test
       ui_draw_board(&testGame, false, "RED", "Waiting for a clue");
     }
   }
