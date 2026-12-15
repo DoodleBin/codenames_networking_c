@@ -303,12 +303,39 @@ static void handle_guess(int client_slot, const char* arguments) {
   }
 
   // Let the game engine validate and process the guess
-  if (!game_guess(&room->game, team, role, (int)tile_number)) {
-    send_message(fd, "You cannot make this guess right now.");
-    return;
+  GuessResult result = game_guess(&room->game, team, role, (int)tile_number);
+
+  // Send the appropriate message to whoever send this guess
+  switch (result) {
+    case GUESS_GAME_OVER:
+      send_message(fd, "The game is already over.");
+      return;
+
+    case GUESS_WRONG_PHASE:
+      send_message(fd, "Wait for your spymaster to give a clue.");
+      return;
+
+    case GUESS_WRONG_PLAYER:
+      send_message(fd, "Only the active team's guesser can guess.");
+      return;
+
+    case GUESS_NONE_LEFT:
+      send_message(fd, "You have no guesses remaining.");
+      return;
+
+    case GUESS_INVALID_TILE:
+      send_message(fd, "Please choose a tile between 1 and 25.");
+      return;
+
+    case GUESS_ALREADY_REVEALED:
+      send_message(fd, "That tile has already been revealed. Try another tile.");
+      return;
+
+    case GUESS_SUCCESS:
+      break;
   }
 
-  // Everyone should see the newly revealed tile
+  // Broadcast the updated board to everyone in the room
   broadcast_game_state(room);
 
   // Announce the winner if the game has ended
@@ -316,7 +343,7 @@ static void handle_guess(int client_slot, const char* arguments) {
     const char* winner =
         room->game.winner == RED ? "Game over! Red team wins!" : "Game over! Blue team wins!";
 
-    broadcast(fds, fds_length, winner, -1, room_id);
+    broadcast(fds, fds_length, winner, -1, room->room_id);
   }
 }
 

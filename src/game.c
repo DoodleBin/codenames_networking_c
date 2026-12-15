@@ -162,21 +162,19 @@ bool game_init(Game* game, const WordBank* bank) {
 /**
  * Reveal a tile in a game
  *
- * TODO: make this static
- *
  * \param game Pointer to the current game
  * \param tile_number Represents the tile the player chose
  *
- * \return true if successfully revealed tile; false otherwise.
+ * \return a GuessResult
  */
-bool game_reveal_tile(Game* game, int tile_number) {
-  if (tile_number < 1 || tile_number > BOARD_WORDS) return false;
+static GuessResult game_reveal_tile(Game* game, int tile_number) {
+  if (tile_number < 1 || tile_number > BOARD_WORDS) return GUESS_INVALID_TILE;
 
   Tile* tile = &game->tiles[tile_number - 1];
-  if (tile->revealed) return false;
+  if (tile->revealed) return GUESS_ALREADY_REVEALED;
 
   tile->revealed = true;
-  return true;
+  return GUESS_SUCCESS;
 }
 
 /**
@@ -251,16 +249,18 @@ static void game_end_turn(Game* game) {
  * \param role Role of the player making the guess.
  * \param tile_number Tile number chosen by the player (1-25).
  *
- * \return true if the guess was accepted; false otherwise.
+ * \return a GuessResult
  */
-bool game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number) {
+GuessResult game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number) {
   // Make sure the player is allowed to guess
-  if (game->phase != GUESSING) return false;
-  if (team != game->active_team || role != GUESSER) return false;
-  if (game->guesses_left <= 0) return false;
+  if (game->phase == GAME_OVER) return GUESS_GAME_OVER;
+  if (game->phase != GUESSING) return GUESS_WRONG_PHASE;
+  if (team != game->active_team || role != GUESSER) return GUESS_WRONG_PLAYER;
+  if (game->guesses_left <= 0) return GUESS_NONE_LEFT;
 
   // Validate and reveal the chosen tile
-  if (!game_reveal_tile(game, tile_number)) return false;
+  GuessResult result = game_reveal_tile(game, tile_number);
+  if (result != GUESS_SUCCESS) return result;
 
   Tile* tile = &game->tiles[tile_number - 1];
   game->guesses_left--;
@@ -269,7 +269,7 @@ bool game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number)
   if (tile->identity == ASSASSIN) {
     game->winner = team == RED ? BLUE : RED;
     game->phase = GAME_OVER;
-    return true;
+    return GUESS_SUCCESS;
   }
 
   // Update the number of remaining words for either team
@@ -283,7 +283,7 @@ bool game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number)
   if (game->red_remaining == 0 || game->blue_remaining == 0) {
     game->winner = game->red_remaining == 0 ? RED : BLUE;
     game->phase = GAME_OVER;
-    return true;
+    return GUESS_SUCCESS;
   }
 
   // End the turn if the guess was incorrect or no guesses remain
@@ -291,5 +291,5 @@ bool game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number)
     game_end_turn(game);
   }
 
-  return true;
+  return GUESS_SUCCESS;
 }

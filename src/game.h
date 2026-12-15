@@ -26,6 +26,16 @@ typedef enum {
   CLUE_MATCHES_TILE
 } ClueResult;
 
+typedef enum {
+  GUESS_SUCCESS,
+  GUESS_GAME_OVER,
+  GUESS_WRONG_PHASE,
+  GUESS_WRONG_PLAYER,
+  GUESS_NONE_LEFT,
+  GUESS_INVALID_TILE,
+  GUESS_ALREADY_REVEALED
+} GuessResult;
+
 /**
  * The type of a tile on the board game
  */
@@ -103,16 +113,6 @@ bool pick_words(const WordBank* bank, const char* board[BOARD_WORDS]);
 bool game_init(Game* game, const WordBank* bank);
 
 /**
- * Reveal a tile in a game
- *
- * \param game Pointer to the current game
- * \param tile_number Represents the tile the player chose
- *
- * \return true if successfully revealed tile; false otherwise.
- */
-bool game_reveal_tile(Game* game, int tile_number);
-
-/**
  * Give a clue in a game
  *
  * \param game Pointer to the current game
@@ -128,12 +128,6 @@ ClueResult game_give_clue(Game* game,
                           PlayerRole role,
                           const char* clue,
                           int count);
-/**
- * End the current turn and switch to the opposing team.
- *
- * \param game Pointer to the current game.
- */
-static void game_end_turn(Game* game);
 
 /**
  * Process a player's guess and update the game state.
@@ -143,8 +137,8 @@ static void game_end_turn(Game* game);
  * \param role Role of the player making the guess.
  * \param tile_number Tile number chosen by the player (1-25).
  *
- * \return true if the guess was accepted; false otherwise.
+ * \return a GuessResult
  */
-bool game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number);
+GuessResult game_guess(Game* game, TileIdentity team, PlayerRole role, int tile_number);
 
 #endif
