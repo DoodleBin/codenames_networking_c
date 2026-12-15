@@ -419,6 +419,55 @@ static void disconnect_client(int slot) {
   printf("Client %d disconnected.\n", slot);
 }
 
+// Return -1 only when the listener itself encounters a fatal error
+static int accept_client(int server_socket_fd) {
+  int fd = server_socket_accept(server_socket_fd);
+  if (fd == -1) {
+    // Non-blocking sockets can generate errors when an operation would otherwise block
+    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR || errno == ECONNABORTED)
+      return 0;
+    perror("accept failed");
+    return -1;
+  }
+
+  // Look for a slot left by a disconnected peer (== -1)
+  nfds_t slot = 1;
+  while (slot < fds_length && fds[slot].fd != -1) {
+    slot++;
+  }
+
+  // Maxed out
+  if (slot == MAX_POLL_FDS) {
+    close(fd);
+    return 0;
+  }
+
+  fds[slot].fd = fd;
+  fds[slot].events = POLLIN;
+  fds[slot].revents = 0;
+  readers[slot] = (MessageReader){0};
+
+  client_to_room_array[slot] = -1;
+
+  // Initially place the client in the default room
+  if (move_client_to_room(slot, DEFAULT_ROOM_ID)) {
+    if (send_room_info(slot) == -1 ||
+        send_message(fd, "Type: create, join <room number>, rooms") == -1) {
+      disconnect_client(slot);
+      return 0;
+    }
+  } else if (send_message(fd, "Default room is full.") == -1) {
+    disconnect_client(slot);
+    return 0;
+  }
+
+  // Only increase the length if we added a slot at the end
+  if (slot == fds_length) fds_length++;
+
+  printf("Client connected in slot %lu.\n", (unsigned long)slot);
+  return 0;
+}
+
 // ---------- Server event loop ----------
 
 // Adapted from p2pchat lab
@@ -527,56 +576,7 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
       return 1;
     }
 
-    if (fds[0].revents & POLLIN) {
-      // Accept a new connection and add it to fds
-      int fd = server_socket_accept(server_socket_fd);
-      if (fd == -1) {
-        // Non-blocking sockets can generate errors when an operation would otherwise block
-        if (errno == EWOULDBLOCK || errno == EAGAIN) {
-          continue;
-        } else {
-          perror("accept failed");
-          return 1;
-        }
-      }
-
-      // Look for a slot left by a disconnected peer (== -1)
-      nfds_t slot = 1;
-      while (slot < fds_length && fds[slot].fd != -1) {
-        slot++;
-      }
-
-      // Maxed out
-      if (slot == MAX_POLL_FDS) {
-        close(fd);  // don't accept this fd
-        continue;
-      }
-
-      fds[slot].fd = fd;
-      fds[slot].events = POLLIN;
-      fds[slot].revents = 0;
-      readers[slot] = (MessageReader){0};
-
-      client_to_room_array[slot] = -1;
-
-      // Initially place the client in the default room
-      if (move_client_to_room(slot, DEFAULT_ROOM_ID)) {
-        if (send_room_info(slot) == -1 ||
-            send_message(fd, "Type: create, join <room number>, rooms") == -1) {
-          disconnect_client(slot);
-          return 0;
-        }
-      } else if (send_message(fd, "Default room is full.") == -1) {
-        disconnect_client(slot);
-        return 0;
-      }
-
-      // Only increase the length if we added a slot at the end
-      if (slot == fds_length) fds_length++;
-
-      printf("Client connected in slot %lu.\n", (unsigned long)slot);
-      return 0;
-    }
+    if ((fds[0].revents & POLLIN) && accept_client(server_socket_fd) == -1) return 1;
   }
 }
 
