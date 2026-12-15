@@ -246,10 +246,10 @@ static void handle_rooms(int slot) {
   // loop through all active rooms and print them
   for (int r = 0; r < MAX_ROOMS; r++) {
     if (lobby[r].active) {
-      char singleRoom[64];
-      snprintf(singleRoom, sizeof(singleRoom), "  Room %d (%d/%d)", lobby[r].room_id,
+      char single_room[64];
+      snprintf(single_room, sizeof(single_room), "  Room %d (%d/%d)", lobby[r].room_id,
                lobby[r].current_players_count, MAX_PER_ROOM);
-      send_message(fds[slot].fd, singleRoom);
+      send_message(fds[slot].fd, single_room);
     }
   }
 }
@@ -492,34 +492,34 @@ static void handle_message(int slot, const char* message, WordBank* bank) {
   }
 
   // Skip over the username and newline
-  const char* messageCommand = newline + 1;  // command the client typed, separate from their name
+  const char* message_command = newline + 1;  // command the client typed, separate from their name
 
   printf("Client %lu: %s\n", (unsigned long)slot, message);
 
   // Client wants to create a new room
-  if (strcmp(messageCommand, "create") == 0) {
+  if (strcmp(message_command, "create") == 0) {
     handle_create(slot, bank);
 
     // Client wants to join an existing room
-  } else if (strncmp(messageCommand, "join ", 5) == 0) {
-    handle_join(slot, messageCommand + 5);
+  } else if (strncmp(message_command, "join ", 5) == 0) {
+    handle_join(slot, message_command + 5);
 
     // Client wants to see all the existing rooms
-  } else if (strcmp(messageCommand, "rooms") == 0) {
+  } else if (strcmp(message_command, "rooms") == 0) {
     handle_rooms(slot);
 
     // Client wants to give a clue
-  } else if (strncmp(messageCommand, "clue ", 5) == 0) {
-    handle_clue(slot, messageCommand + 5);
+  } else if (strncmp(message_command, "clue ", 5) == 0) {
+    handle_clue(slot, message_command + 5);
 
     // Client wants to guess a tile
-  } else if (strncmp(messageCommand, "guess ", 6) == 0) {
-    handle_guess(slot, messageCommand + 6);
+  } else if (strncmp(message_command, "guess ", 6) == 0) {
+    handle_guess(slot, message_command + 6);
 
     // Missing command arguments for clue or guess
-  } else if (strcmp(messageCommand, "clue") == 0) {
+  } else if (strcmp(message_command, "clue") == 0) {
     send_message(fds[slot].fd, "Usage: clue <word> <count>");
-  } else if (strcmp(messageCommand, "guess") == 0) {
+  } else if (strcmp(message_command, "guess") == 0) {
     send_message(fds[slot].fd, "Usage: guess <tile_number>");
 
     // Otherwise, treat the input as a normal chat message
