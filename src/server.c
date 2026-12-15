@@ -155,13 +155,11 @@ static int send_spymaster_key(int fd, const Game* game) {
 }
 
 /**
- * Send the player team and role to a specific connected client.
- * This is a to simply send a text on the UI to announce "You are the Red Spymaster", etc.
- * The role assignment is predetermined by the player's room slot and done in the server side.
+ * Send the player's assigned team and role to their client.
  *
- * \param fd   Connected client socket.
- * \param room The game room this client is in.
- * \param client_slot Index of the client in client_to_room_array.
+ * \param fd Connected client socket.
+ * \param team Team assigned to the player.
+ * \param role Role assigned to the player.
  *
  * \return 0 if success; -1 otherwise.
  */
