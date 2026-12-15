@@ -20,9 +20,13 @@
 #define KEY_PREFIX_LENGTH (sizeof(KEY_PREFIX) - 1)
 #define KEY_PAYLOAD_SIZE (KEY_PREFIX_LENGTH + BOARD_WORDS + 1)
 
+// ---------- Server state ----------
+
 static struct pollfd fds[MAX_POLL_FDS];
 static MessageReader readers[MAX_POLL_FDS];
 static nfds_t fds_length = 1;  // initially, only fds[0] is in use
+
+// ---------- Sending messages ----------
 
 /**
  * Send message payload to every sockets with one exclusion.
@@ -161,6 +165,8 @@ static int send_player_assignment(int fd, const GameRoom* room, int client_slot)
 
   return 0;
 }
+
+// ---------- Game commands ----------
 
 /**
  * Handle a clue command from a connected client.
@@ -346,6 +352,8 @@ static void handle_guess(int client_slot, const char* arguments) {
     broadcast(fds, fds_length, winner, -1, room->room_id);
   }
 }
+
+// ---------- Server event loop ----------
 
 // Adapted from p2pchat lab
 static int poll_worker(int server_socket_fd, WordBank* bank) {
