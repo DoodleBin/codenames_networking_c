@@ -182,7 +182,16 @@ static int send_room_info(int slot) {
   if (send_player_assignment(fd, team, role) == -1) return -1;
 
   // Only spymasters receive the private key.
-  if (role == SPYMASTER) return send_spymaster_key(fd, &room->game);
+  if (role == SPYMASTER) {
+    if (send_spymaster_key(fd, &room->game) == -1) return -1;
+    if (room->game.phase == WAITING_FOR_CLUE && room->game.active_team == team) {
+      send_message(fd, "To give your clue, type: clue <word> <number>");
+    }
+  }
+
+  if (role == GUESSER && room->game.phase == GUESSING && room->game.active_team == team) {
+    send_message(fd, "To guess a block type: guess <block number>");
+  }
   return 0;
 }
 
@@ -250,6 +259,60 @@ static void handle_rooms(int slot) {
       snprintf(single_room, sizeof(single_room), "  Room %d (%d/%d)", lobby[r].room_id,
                lobby[r].current_players_count, MAX_PER_ROOM);
       send_message(fds[slot].fd, single_room);
+    }
+  }
+}
+
+// ---------- Sending clue / guess info --------
+
+/**
+ * Tells the guessers it's their turn to guess (and how)
+ *
+ * \param client_slot Index of the spymaster client
+ * \param arguments all the text that comes after "guess ".
+ */
+static void promptTurnGuesser(const GameRoom* room) {
+  if (room == NULL || room->game.phase != GUESSING) {
+    return;
+  }
+
+  for (int i = 0; i < MAX_PER_ROOM; i++) {
+    int clientSlot = room->slots[i];
+    if (clientSlot >= 0 && clientSlot < (int)fds_length) {
+      int clientFd = fds[clientSlot].fd;
+
+      if (clientFd != -1) {
+        if (room_slot_role(i) == GUESSER && room_slot_team(i) == room->game.active_team) {
+          send_message(clientFd, "To guess a block type: guess <block number>");
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Tells the spymaster it's their turn to type a clue
+ *
+ * \param client_slot Index of the spymaster client
+ * \param arguments all the text that comes after "guess ".
+ */
+static void promptTurnSpymaster(const GameRoom* room) {
+  if (room == NULL || room->game.phase != WAITING_FOR_CLUE) {
+    return;
+  }
+
+  for (int i = 0; i < MAX_PER_ROOM; i++) {
+    int clientSlot = room->slots[i];
+
+    if (clientSlot >= 0 && clientSlot < (int)fds_length) {
+      int clientFd = fds[clientSlot].fd;
+
+      if (clientFd != -1) {
+        // slot 0 is the red spymaster and slot 2 is the blue one
+        if (room_slot_role(i) == SPYMASTER && room_slot_team(i) == room->game.active_team) {
+          send_message(clientFd, "To give your clue, type: clue <word> <number>");
+        }
+      }
     }
   }
 }
@@ -336,6 +399,7 @@ static void handle_clue(int client_slot, const char* arguments) {
 
   // Everyone in this room needs the updated clue
   broadcast_game_state(room);
+  promptTurnGuesser(room);
 }
 
 /**
@@ -402,6 +466,7 @@ static void handle_guess(int client_slot, const char* arguments) {
 
   // Broadcast the updated board to everyone in the room
   broadcast_game_state(room);
+  promptTurnSpymaster(room);
 
   // Announce the winner if the game has ended
   if (room->game.phase == GAME_OVER) {

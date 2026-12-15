@@ -5,19 +5,9 @@
 #include "game.h"
 
 /**
- * The type of a callback function run by the user interface every time there is
- * a new message provided in the input pane. The parameter points to memory that
- * will be reused after the callback returns, so if you need to retain the
- * string after the callback you must copy it.
- */
-typedef void (*input_callback_t)(const char*);
-
-/**
  * Initializes ncurses, terminal settings, and board colors.
- *
- * \param callback Callback function invoked when new user input is submitted.
  */
-void ui_init(input_callback_t callback);
+void ui_init();
 
 /**
  * Updates the input line with the current draft text and cursor position.
@@ -43,10 +33,10 @@ void ui_exit(void);
  * Draws the Codenames board, turn/clue header, and 5x5 tile grid in board_win.
  *
  * \param game        Pointer to the current game state, or NULL if unavailable.
- * \param isSpymaster True if rendering the spymaster view, false for guesser view.
+ * \param is_spymaster True if rendering the spymaster view, false for guesser view.
  * \param active_team  Name of the active team, or NULL if unset.
  * \param clue        Current clue string, or NULL if no clue is active.
  */
-void ui_draw_board(const Game* game, bool isSpymaster, const char* active_team, const char* clue);
+void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team, const char* clue);
 
 #endif

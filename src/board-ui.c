@@ -32,9 +32,6 @@ static bool are_colors_ready = false;
 pthread_mutexattr_t ui_lock_attr;
 pthread_mutex_t ui_lock;
 
-// The callback function to run on new input
-static input_callback_t input_callback;
-
 // When true, the UI should continue running
 bool ui_running = false;
 
@@ -75,10 +72,8 @@ static int pick_tile_color(TileIdentity identity) {
 
 /**
  * Initializes ncurses, terminal settings, and board colors.
- *
- * \param callback Callback function invoked when new user input is submitted.
  */
-void ui_init(input_callback_t callback) {
+void ui_init() {
   initscr();
   cbreak();  // Trun off line buffering
   noecho();
@@ -121,8 +116,6 @@ void ui_init(input_callback_t callback) {
   wrefresh(board_win);
   wrefresh(chat_win);
   wrefresh(input_win);
-
-  input_callback = callback;
 
   pthread_mutexattr_init(&ui_lock_attr);
   pthread_mutexattr_settype(&ui_lock_attr, PTHREAD_MUTEX_RECURSIVE);
@@ -216,8 +209,6 @@ void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team,
   pthread_mutex_lock(&ui_lock);
 
   if (ui_running && board_win != NULL) {
-    init_board_colors();
-
     int win_rows, win_cols;
     getmaxyx(board_win, win_rows, win_cols);
 
@@ -253,22 +244,18 @@ void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team,
           int bottom = top + box_height - 1;
           int right = left + box_width - 1;
 
-          bool show_tag = tile.revealed || is_spymaster == true;
           int color_pair = PAIR_NEUTRAL;
 
-          // sets our color for the tile
-          if (show_tag) {
-            color_pair = pick_tile_color(tile.identity);
-          }
-
           // draw the tile the right way
-          //  wattron is part of ncurses, it handles things like bold and colors for a window
-          if (show_tag) {
+          //  wattron is part of ncurse --> handles things like bold and colors for a window
+          if (tile.revealed || is_spymaster) {
+            color_pair = pick_tile_color(tile.identity);
             wattron(board_win, COLOR_PAIR(color_pair));
           }
           // this just makes the text on the tile bolded if it's been revealed already in the game
           if (tile.revealed) {
             wattron(board_win, A_BOLD);
+            wattron(board_win, A_REVERSE);
           }
 
           // Draw tile box - the ACS_HLINE things are macros ncurses provides that make it easier to
@@ -303,16 +290,19 @@ void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team,
 
           // resets all the styling we had to prevent the styling from this window to go onto other
           // windows
-          if (tile.revealed) {
-            wattron(board_win, A_UNDERLINE);
-          }
+
           mvwaddstr(board_win, text_row, text_col, word_buffer);
+
+          // turns off the bold and reverse so the next tile doesn't have thaose same attributes
           if (tile.revealed) {
-            wattroff(board_win, A_UNDERLINE);
+            wattroff(board_win, A_REVERSE);
+            wattroff(board_win, A_BOLD);
           }
 
-          wattroff(board_win, A_BOLD);
-          wattroff(board_win, COLOR_PAIR(color_pair));
+          // turns off the color pair so the next tile doesn't have that same color pair
+          if (tile.revealed || is_spymaster) {
+            wattroff(board_win, COLOR_PAIR(color_pair));
+          }
         }
       }
     }
