@@ -162,6 +162,140 @@ static int send_player_assignment(int fd, const GameRoom* room, int client_slot)
   return 0;
 }
 
+/**
+ * Handle a clue command from a connected client.
+ *
+ * Expected command: clue <word> <count>
+ *
+ * \param client_slot Index of the client in fds.
+ * \param arguments Everything after "clue ".
+ */
+static void handle_clue(int client_slot, const char* arguments) {
+  int fd = fds[client_slot].fd;
+
+  // Find the client's current room
+  int room_id = client_to_room_array[client_slot];
+  GameRoom* room = find_room_by_id(room_id);
+
+  if (room == NULL) {
+    send_message(fd, "You are not in a room.");
+    return;
+  }
+
+  // Find the client's position in this room
+  int room_slot = find_client_room_slot(room, client_slot);
+  if (room_slot == -1) {
+    send_message(fd, "Could not find player in room.");
+    return;
+  }
+
+  // Derive team and role
+  TileIdentity team = room_slot_team(room_slot);
+  PlayerRole role = room_slot_role(room_slot);
+
+  // Separate the clue word from the count
+  const char* space = strchr(arguments, ' ');
+
+  if (space == NULL) {
+    send_message(fd, "Usage: clue <word> <count>");
+    return;
+  }
+
+  size_t length = space - arguments;
+
+  if (length == 0 || length > MAX_WORD_LENGTH) {
+    send_message(fd, "Invalid clue word.");
+    return;
+  }
+
+  // Copy the clue into a null-terminated string
+  char clue[MAX_WORD_LENGTH + 1];
+  memcpy(clue, arguments, length);
+  clue[length] = '\0';
+
+  // Parse the clue count
+  const char* number = space + 1;
+  char* end;
+
+  errno = 0;
+  long count = strtol(number, &end, 10);
+
+  if (errno == ERANGE || end == number || *end != '\0' || count < 1 || count > BOARD_WORDS) {
+    send_message(fd, "Invalid clue count.");
+    return;
+  }
+
+  // Let the game engine validate and process the clue
+  if (!game_give_clue(&room->game, team, role, clue, (int)count)) {
+    send_message(fd, "You cannot give this clue right now.");
+    return;
+  }
+
+  // Everyone in this room needs the updated clue
+  broadcast_game_state(room);
+}
+
+/**
+ * Handle a guess command from a connected client.
+ *
+ * Expected command: guess <tile_number>
+ *
+ * \param client_slot Index of the client in fds.
+ * \param arguments Everything after "guess ".
+ */
+static void handle_guess(int client_slot, const char* arguments) {
+  int fd = fds[client_slot].fd;
+
+  // Find the client's current room
+  int room_id = client_to_room_array[client_slot];
+  GameRoom* room = find_room_by_id(room_id);
+
+  if (room == NULL) {
+    send_message(fd, "You are not in a room.");
+    return;
+  }
+
+  // Find the client's position in this room
+  int room_slot = find_client_room_slot(room, client_slot);
+  if (room_slot == -1) {
+    send_message(fd, "Could not find player in room.");
+    return;
+  }
+
+  // Derive team and role
+  TileIdentity team = room_slot_team(room_slot);
+  PlayerRole role = room_slot_role(room_slot);
+
+  // Parse the tile number
+  char* end;
+
+  errno = 0;
+  long tile_number = strtol(arguments, &end, 10);
+
+  if (errno == ERANGE || end == arguments || *end != '\0' || tile_number < 1 ||
+      tile_number > BOARD_WORDS) {
+    send_message(fd, "Usage: guess <tile_number>");
+    return;
+  }
+
+  // Let the game engine validate and process the guess
+  if (!game_guess(&room->game, team, role, (int)tile_number)) {
+    send_message(fd, "You cannot make this guess right now.");
+    return;
+  }
+
+  // Everyone should see the newly revealed tile
+  broadcast_game_state(room);
+
+  // Announce the winner if the game has ended
+  if (room->game.phase == GAME_OVER) {
+    const char* winner =
+        room->game.winner == RED ? "Game over! Red team wins!" : "Game over! Blue team wins!";
+
+    broadcast(fds, fds_length, winner, -1, room_id);
+  }
+}
+
 // Adapted from p2pchat lab
 static int poll_worker(int server_socket_fd, WordBank* bank) {
   // Add the server socket to the fds array
@@ -269,12 +403,24 @@ static int poll_worker(int server_socket_fd, WordBank* bank) {
               }
             }
 
+            // Client wants to give a clue
+          } else if (strncmp(messageCommand, "clue ", 5) == 0) {
+            handle_clue(i, messageCommand + 5);
+
+            // Client wants to guess a tile
+          } else if (strncmp(messageCommand, "guess ", 6) == 0) {
+            handle_guess(i, messageCommand + 6);
+
+            // Missing command arguments for clue or guess
+          } else if (strcmp(messageCommand, "clue") == 0) {
+            send_message(fds[i].fd, "Usage: clue <word> <count>");
+          } else if (strcmp(messageCommand, "guess") == 0) {
+            send_message(fds[i].fd, "Usage: guess <tile_number>");
+
             // Otherwise, treat the input as a normal chat message
           } else {
-            // Get this room id
             int room_id = client_to_room_array[i];
 
-            // Boradcast to everyone in the room
             broadcast(fds, fds_length, message, -1, room_id);
           }
 
