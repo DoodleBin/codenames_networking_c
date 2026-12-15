@@ -83,6 +83,27 @@ static int send_game_state(int fd, const Game* game) {
   return send_message(fd, payload);
 }
 
+/**
+ * Broadcast the current game state to everyone in a room.
+ *
+ * Design choice: everyone see the same game state. Spymaster get sent a key map from the beginning
+ * and see this same game state as guessers.
+ *
+ * \param room Pointer to the room whose game state has changed.
+ */
+static void broadcast_game_state(const GameRoom* room) {
+  char payload[MAX_MESSAGE_LENGTH + 1];
+
+  // Format the game state once for everyone
+  if (format_game_state(&room->game, payload, sizeof(payload)) == -1) {
+    perror("format_game_state failed");
+    return;
+  }
+
+  // Broadcast to everyone in the room, including the sender
+  broadcast(fds, fds_length, payload, -1, room->room_id);  // -1 to skip no one
+}
+
 // example message KEY:0310120021210201201201020
 // see mapping in game.h enum
 static int send_spymaster_key(int fd, const Game* game) {
