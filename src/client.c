@@ -145,8 +145,6 @@ int main(int argc, char* argv[]) {
 
   // runs the handle_sigint on CTRL+c press
   signal(SIGINT, handle_sigint);
-  // starts up srand so we can choose random cards and such
-  srand((unsigned int)time(NULL));
 
   // connects to the server port entered
   if (port > 0) {

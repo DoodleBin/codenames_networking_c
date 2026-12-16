@@ -9,6 +9,7 @@
 
 // Box and border drawing uses ncurses ACS_* line/corner characters
 // http://tldp.org/HOWTO/NCURSES-Programming-HOWTO/
+// https://stackoverflow.com/questions/22399406/drawing-boxes-using-ncurses
 
 // The height of the input field in the user interface
 #define INPUT_HEIGHT 3
@@ -259,7 +260,7 @@ void ui_draw_board(const Game* game, bool is_spymaster, const char* active_team,
           }
 
           // Draw tile box - the ACS_HLINE things are macros ncurses provides that make it easier to
-          // draw lines!
+          // draw lines! - https://stackoverflow.com/questions/22399406/drawing-boxes-using-ncurses
           mvwhline(board_win, top, left + 1, ACS_HLINE, box_width - 2);
           mvwhline(board_win, bottom, left + 1, ACS_HLINE, box_width - 2);
           mvwvline(board_win, top + 1, left, ACS_VLINE, box_height - 2);

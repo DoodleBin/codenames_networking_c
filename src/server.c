@@ -130,7 +130,7 @@ static void broadcast_game_state(const GameRoom* room) {
   }
 
   // Broadcast to everyone in the room, including the sender
-  broadcast(fds, fds_length, payload, -1, room->room_id);  // -1 to skip no one
+  broadcast(fds, fds_length, payload, -1, room->room_id);
 }
 
 // example message KEY:0310120021210201201201020
@@ -142,8 +142,7 @@ static int send_spymaster_key(int fd, const Game* game) {
 
   for (int i = 0; i < BOARD_WORDS; i++) {
     // Convert integer identity to its corresponding character
-    payload[KEY_PREFIX_LENGTH + i] =
-        '0' + game->tiles[i].identity;  // because raw int 0 is null term
+    payload[KEY_PREFIX_LENGTH + i] = '0' + game->tiles[i].identity;
   }
 
   payload[KEY_PREFIX_LENGTH + BOARD_WORDS] = '\0';
@@ -308,7 +307,6 @@ static void promptTurnSpymaster(const GameRoom* room) {
       int clientFd = fds[clientSlot].fd;
 
       if (clientFd != -1) {
-        // slot 0 is the red spymaster and slot 2 is the blue one
         if (room_slot_role(i) == SPYMASTER && room_slot_team(i) == room->game.active_team) {
           send_message(clientFd, "To give your clue, type: clue <word> <number>");
         }
