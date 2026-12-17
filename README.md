@@ -12,6 +12,13 @@ A terminal-based multiplayer version of Codenames in C. Players will join a room
 
 ## Getting Started
 
+Clone the repo.
+
+```sh
+git clone git@github.com:DoodleBin/codenames_networking_c.git
+cd codenames_networking_c
+```
+
 Run from the project root on Linux with Make, Clang, and the ncurses development headers/library installed. The default compiler is `clang`; another compatible C
 compiler can be selected with `make CC=gcc`.
 
