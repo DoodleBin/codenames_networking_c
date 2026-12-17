@@ -255,9 +255,20 @@ static void handle_rooms(int slot) {
   // loop through all active rooms and print them
   for (int r = 0; r < MAX_ROOMS; r++) {
     if (lobby[r].active) {
-      char single_room[64];
-      snprintf(single_room, sizeof(single_room), "  Room %d (%d/%d)", lobby[r].room_id,
-               lobby[r].current_players_count, MAX_PER_ROOM);
+      const char* phase;
+      if (lobby[r].game.phase == GAME_OVER) {
+        phase = "Game over";
+      } else if (lobby[r].current_players_count < MAX_PER_ROOM) {
+        phase = "Waiting for players";
+      } else if (lobby[r].game.phase == GUESSING) {
+        phase = "Guessing";
+      } else {
+        phase = "Waiting for clue";
+      }
+
+      char single_room[96];
+      snprintf(single_room, sizeof(single_room), "  Room %d (%d/%d) | %s", lobby[r].room_id,
+               lobby[r].current_players_count, MAX_PER_ROOM, phase);
       send_message(fds[slot].fd, single_room);
     }
   }
