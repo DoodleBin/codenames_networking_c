@@ -25,8 +25,9 @@
 // // https://www.baeldung.com/linux/sigint-and-other-termination-signals - termination signals in
 // linux
 
-static bool is_spymaster = false;
-static bool has_spymaster_key = false;
+static bool is_spymaster = false;  // whether to show secret tile colors.
+static bool has_spymaster_key =
+    false;  // prevents using the key before it arrives or after changing rooms.
 static TileIdentity spymaster_key[BOARD_WORDS];
 static volatile sig_atomic_t keep_running =
     1;                     // stops the (keep_running && !done) loop once user presses CTRL + C
