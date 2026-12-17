@@ -5,8 +5,7 @@ CLIENT_SRCS := src/client.c src/board-ui.c src/message.c src/game.c src/protocol
 SERVER_SRCS := src/server.c src/room.c src/message.c src/game.c src/protocol.c
 SHARED_HEADERS := src/message.h src/socket.h src/game.h src/protocol.h
 
-all: format
-	$(MAKE) client server
+all: client server
 
 client: $(CLIENT_SRCS) src/board-ui.h $(SHARED_HEADERS)
 	$(CC) $(CFLAGS) -o $@ $(CLIENT_SRCS) -lncurses
