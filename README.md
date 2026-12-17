@@ -2,6 +2,8 @@
 
 A terminal-based multiplayer version of Codenames in C. Players will join a room, chat, and play on red and blue teams. When the host starts the game, each team will get one spymaster and at least one guesser. Everyone will see the same 5×5 board of words. The spymasters will also see a secret map showing which tiles are red, blue, neutral, or the assassin. On each turn, the active team’s spymaster will give a one-word clue and a number, and their teammates will use the clue to guess tiles.
 
+[Slide link](https://docs.google.com/presentation/d/1FLSQ9MF0-s1FRiVtt6hvvEBJcaWwJkBcqT1S9QYtH4o/edit?usp=sharing)
+
 ## Concepts
 
 **Concurrency (Event-based concurrency):** The server will use `poll()` to monitor player connections. While one player is typing a clue, the server can still receive chat messages or detect that someone has left. Each client can also use poll() to monitor keyboard input and incoming server messages.
