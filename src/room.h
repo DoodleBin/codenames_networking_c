@@ -5,7 +5,8 @@
 
 #define MAX_CLIENTS 32
 #define MAX_POLL_FDS (MAX_CLIENTS + 1)  // clients plus listening socket
-#define MAX_PER_ROOM 4
+#define MIN_PER_ROOM 4                  // minimum players required for play
+#define MAX_PER_ROOM 4                  // room capacity
 #define MAX_ROOMS 5
 #define DEFAULT_ROOM_ID 0
 

@@ -169,6 +169,15 @@ static int send_player_assignment(int fd, TileIdentity team, PlayerRole role) {
   return send_message(fd, response);
 }
 
+static void prompt_turn_guesser(const GameRoom* room);
+static void prompt_turn_spymaster(const GameRoom* room);
+static void send_waiting_for_players(int fd) {
+  char response[96];
+  snprintf(response, sizeof(response), "Waiting for at least %d players before play can continue.",
+           MIN_PER_ROOM);
+  send_message(fd, response);
+}
+
 // Resolve membership once so the board, assignment and key all refer to the same room
 static int send_room_info(int slot) {
   TileIdentity team;
@@ -184,13 +193,10 @@ static int send_room_info(int slot) {
   // Only spymasters receive the private key.
   if (role == SPYMASTER) {
     if (send_spymaster_key(fd, &room->game) == -1) return -1;
-    if (room->game.phase == WAITING_FOR_CLUE && room->game.active_team == team) {
-      send_message(fd, "To give your clue, type: clue <word> <number>");
-    }
   }
 
-  if (role == GUESSER && room->game.phase == GUESSING && room->game.active_team == team) {
-    send_message(fd, "To guess a block type: guess <block number>");
+  if (room->game.phase != GAME_OVER && room->current_players_count < MIN_PER_ROOM) {
+    send_waiting_for_players(fd);
   }
   return 0;
 }
@@ -205,6 +211,15 @@ static void confirm_room_entry(int slot, int room_id, const char* action) {
   // send_room_info also send game state and player assignment
   if (send_message(fds[slot].fd, response) == -1 || send_room_info(slot) == -1) {
     shutdown(fds[slot].fd, SHUT_RDWR);
+    return;
+  }
+
+  GameRoom* room = find_room_by_id(room_id);
+  if (room != NULL && room->current_players_count >= MIN_PER_ROOM &&
+      room->game.phase != GAME_OVER) {
+    broadcast(fds, fds_length, "Enough players have joined. Play can continue.", -1, room_id);
+    prompt_turn_spymaster(room);
+    prompt_turn_guesser(room);
   }
 }
 
@@ -258,7 +273,7 @@ static void handle_rooms(int slot) {
       const char* phase;
       if (lobby[r].game.phase == GAME_OVER) {
         phase = "Game over";
-      } else if (lobby[r].current_players_count < MAX_PER_ROOM) {
+      } else if (lobby[r].current_players_count < MIN_PER_ROOM) {
         phase = "Waiting for players";
       } else if (lobby[r].game.phase == GUESSING) {
         phase = "Guessing";
@@ -283,7 +298,7 @@ static void handle_rooms(int slot) {
  * \param arguments all the text that comes after "guess ".
  */
 static void prompt_turn_guesser(const GameRoom* room) {
-  if (room == NULL || room->game.phase != GUESSING) {
+  if (room == NULL || room->current_players_count < MIN_PER_ROOM || room->game.phase != GUESSING) {
     return;
   }
 
@@ -308,7 +323,8 @@ static void prompt_turn_guesser(const GameRoom* room) {
  * \param arguments all the text that comes after "guess ".
  */
 static void prompt_turn_spymaster(const GameRoom* room) {
-  if (room == NULL || room->game.phase != WAITING_FOR_CLUE) {
+  if (room == NULL || room->current_players_count < MIN_PER_ROOM ||
+      room->game.phase != WAITING_FOR_CLUE) {
     return;
   }
 
@@ -345,6 +361,11 @@ static void handle_clue(int client_slot, const char* arguments) {
   PlayerRole role;
   GameRoom* room = get_player_context(client_slot, &team, &role);
   if (room == NULL) return;
+
+  if (room->game.phase != GAME_OVER && room->current_players_count < MIN_PER_ROOM) {
+    send_waiting_for_players(fd);
+    return;
+  }
 
   // Separate the clue word from the count
   const char* space = strchr(arguments, ' ');
@@ -428,6 +449,11 @@ static void handle_guess(int client_slot, const char* arguments) {
   PlayerRole role;
   GameRoom* room = get_player_context(client_slot, &team, &role);
   if (room == NULL) return;
+
+  if (room->game.phase != GAME_OVER && room->current_players_count < MIN_PER_ROOM) {
+    send_waiting_for_players(fd);
+    return;
+  }
 
   // Parse the tile number
   char* end;
