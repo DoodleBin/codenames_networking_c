@@ -34,6 +34,19 @@ static bool done = false;  // signal to exit the main loop when someone types qu
 static int sock_fd = -1;   // starts in disconnected stats
 static char player_name[64] = "player";
 
+// Every room assignment invalidates the previous room's private key
+static void handle_player_assignment(const char* message) {
+  bool spymaster = strcmp(message, "You are the Red spymaster.") == 0 ||
+                   strcmp(message, "You are the Blue spymaster.") == 0;
+  bool guesser = strcmp(message, "You are the Red guesser.") == 0 ||
+                 strcmp(message, "You are the Blue guesser.") == 0;
+  if (!spymaster && !guesser) return;
+
+  is_spymaster = spymaster;
+  has_spymaster_key = false;
+  memset(spymaster_key, 0, sizeof(spymaster_key));
+}
+
 /**
  * Signal handler for SIGINT to stop the main loop - for when someone presses CTRL + C
  *
@@ -257,7 +270,7 @@ int main(int argc, char* argv[]) {
             }
 
             // Give the clue message to our ui
-            ui_draw_board(&serverGame, is_spymaster, team, clueText);
+            ui_draw_board(&serverGame, is_spymaster && has_spymaster_key, team, clueText);
           } else {
             ui_display("system", "Invalid game state received.");
           }
@@ -297,13 +310,8 @@ int main(int argc, char* argv[]) {
             message_text = separator + 1;  // skips past our sender line
           }
 
-          // gives certain permissions based on your role
-          if (strstr(message_text, "spymaster.") != NULL) {
-            is_spymaster = true;
-          } else if (strstr(message_text, "guesser.") != NULL) {
-            is_spymaster = false;
-            has_spymaster_key = false;
-          }
+          // Chat messages contain a username separator; only server messages assign roles.
+          if (separator == NULL) handle_player_assignment(message_text);
 
           if (separator != NULL) {
             *separator = '\0';  // splits sender name and message text (separator + 1)

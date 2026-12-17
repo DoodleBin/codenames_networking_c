@@ -177,8 +177,9 @@ static int send_room_info(int slot) {
   if (room == NULL) return -1;
 
   int fd = fds[slot].fd;
-  if (send_game_state(fd, &room->game) == -1) return -1;
+  // Reset the client's role and cached key before it draws the new room's board
   if (send_player_assignment(fd, team, role) == -1) return -1;
+  if (send_game_state(fd, &room->game) == -1) return -1;
 
   // Only spymasters receive the private key.
   if (role == SPYMASTER) {
