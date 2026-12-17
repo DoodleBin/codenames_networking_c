@@ -19,7 +19,7 @@ clean:
 zip:
 	@echo "Generating codenames.zip"
 	@$(RM) codenames.zip
-	@zip -q -r codenames.zip . -x '.git/*' '.vscode/*' '.clang-format' '.gitignore' 'client' 'server' 'codenames.zip' '*.dSYM/*'
+	@zip -q -r codenames.zip . -x '.git/*' '.vscode/*' '.clang-format' '.gitignore' 'client' 'server' 'board-ui' 'codenames.zip' '*.dSYM/*' 'presentation/*'
 	@echo "Done. Please upload codenames.zip to Gradescope."
 
 format:
