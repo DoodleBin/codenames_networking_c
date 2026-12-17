@@ -270,19 +270,19 @@ static void handle_rooms(int slot) {
  * \param client_slot Index of the spymaster client
  * \param arguments all the text that comes after "guess ".
  */
-static void promptTurnGuesser(const GameRoom* room) {
+static void prompt_turn_guesser(const GameRoom* room) {
   if (room == NULL || room->game.phase != GUESSING) {
     return;
   }
 
   for (int i = 0; i < MAX_PER_ROOM; i++) {
-    int clientSlot = room->slots[i];
-    if (clientSlot >= 0 && clientSlot < (int)fds_length) {
-      int clientFd = fds[clientSlot].fd;
+    int client_slot = room->slots[i];
+    if (client_slot >= 0 && client_slot < (int)fds_length) {
+      int client_fd = fds[client_slot].fd;
 
-      if (clientFd != -1) {
+      if (client_fd != -1) {
         if (room_slot_role(i) == GUESSER && room_slot_team(i) == room->game.active_team) {
-          send_message(clientFd, "To guess a block type: guess <block number>");
+          send_message(client_fd, "To guess a block type: guess <block number>");
         }
       }
     }
@@ -295,20 +295,20 @@ static void promptTurnGuesser(const GameRoom* room) {
  * \param client_slot Index of the spymaster client
  * \param arguments all the text that comes after "guess ".
  */
-static void promptTurnSpymaster(const GameRoom* room) {
+static void prompt_turn_spymaster(const GameRoom* room) {
   if (room == NULL || room->game.phase != WAITING_FOR_CLUE) {
     return;
   }
 
   for (int i = 0; i < MAX_PER_ROOM; i++) {
-    int clientSlot = room->slots[i];
+    int client_slot = room->slots[i];
 
-    if (clientSlot >= 0 && clientSlot < (int)fds_length) {
-      int clientFd = fds[clientSlot].fd;
+    if (client_slot >= 0 && client_slot < (int)fds_length) {
+      int client_fd = fds[client_slot].fd;
 
-      if (clientFd != -1) {
+      if (client_fd != -1) {
         if (room_slot_role(i) == SPYMASTER && room_slot_team(i) == room->game.active_team) {
-          send_message(clientFd, "To give your clue, type: clue <word> <number>");
+          send_message(client_fd, "To give your clue, type: clue <word> <number>");
         }
       }
     }
@@ -397,7 +397,7 @@ static void handle_clue(int client_slot, const char* arguments) {
 
   // Everyone in this room needs the updated clue
   broadcast_game_state(room);
-  promptTurnGuesser(room);
+  prompt_turn_guesser(room);
 }
 
 /**
@@ -464,7 +464,7 @@ static void handle_guess(int client_slot, const char* arguments) {
 
   // Broadcast the updated board to everyone in the room
   broadcast_game_state(room);
-  promptTurnSpymaster(room);
+  prompt_turn_spymaster(room);
 
   // Announce the winner if the game has ended
   if (room->game.phase == GAME_OVER) {
@@ -529,6 +529,8 @@ static int accept_client(int server_socket_fd) {
     disconnect_client(slot);
     return 0;
   }
+
+  handle_rooms(slot);
 
   // Only increase the length if we added a slot at the end
   if (slot == fds_length) fds_length++;
