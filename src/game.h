@@ -14,9 +14,19 @@
  */
 typedef enum { RED = 0, BLUE = 1, NEUTRAL = 2, ASSASSIN = 3 } TileIdentity;
 
+/**
+ * Current turn of the game
+ */
 typedef enum { WAITING_FOR_CLUE, GUESSING, GAME_OVER } TurnPhase;
+
+/**
+ * the player roles
+ */
 typedef enum { SPYMASTER, GUESSER } PlayerRole;
 
+/**
+ * the potential outcomes when we're trying to see if a clue is valid
+ */
 typedef enum {
   CLUE_SUCCESS,
   CLUE_WRONG_PHASE,
@@ -26,6 +36,9 @@ typedef enum {
   CLUE_MATCHES_TILE
 } ClueResult;
 
+/**
+ * the potential outcomes when we're trying to see if a tile guess is valid
+ */
 typedef enum {
   GUESS_SUCCESS,
   GUESS_GAME_OVER,
