@@ -28,7 +28,15 @@ static nfds_t fds_length = 1;  // initially, only fds[0] is in use
 
 // ---------- Player information ----------
 
-// The connection slot identifies the client. The room slot determines their role.
+/**
+ * The connection slot identifies the client. The room slot determines their role.
+ *
+ * \param client_slot pointer to the array of fds
+ * \param team what team the player is on
+ * \param role the player's role
+ *
+ * \return the active room the player is in
+ */
 static GameRoom* get_player_context(int client_slot, TileIdentity* team, PlayerRole* role) {
   int fd = fds[client_slot].fd;
   int room_id = client_to_room_array[client_slot];
@@ -97,7 +105,7 @@ static void broadcast(struct pollfd* fds,
  * \param fd   Connected client socket.
  * \param game Initialized game to send.
  *
- * \return 0 if the complete message was sent; -1 if formatting or
+ * \return 0 if the complete message was sent and -1 if formatting or
  *         sending failed. errno is preserved from the failed helper.
  */
 static int send_game_state(int fd, const Game* game) {
@@ -133,8 +141,14 @@ static void broadcast_game_state(const GameRoom* room) {
   broadcast(fds, fds_length, payload, -1, room->room_id);
 }
 
-// example message KEY:0310120021210201201201020
-// see mapping in game.h enum
+/**
+ * Formats and sends the spymaster key - example message: Key:0310120021210201201201020
+ *
+ * \param fd   Connected client socket.
+ * \param game Initialized game to send.
+ *
+ * \return 0 if the send_message(fd, payload) worked and -1 if it didn't
+ */
 static int send_spymaster_key(int fd, const Game* game) {
   char payload[KEY_PAYLOAD_SIZE];
 
@@ -171,6 +185,12 @@ static int send_player_assignment(int fd, TileIdentity team, PlayerRole role) {
 
 static void prompt_turn_guesser(const GameRoom* room);
 static void prompt_turn_spymaster(const GameRoom* room);
+
+/**
+ * tell the player that they are not able to start the game until more people join
+ *
+ * \param fd Connected client socket.
+ */
 static void send_waiting_for_players(int fd) {
   char response[96];
   snprintf(response, sizeof(response), "Waiting for at least %d players before play can continue.",
@@ -178,7 +198,13 @@ static void send_waiting_for_players(int fd) {
   send_message(fd, response);
 }
 
-// Resolve membership once so the board, assignment and key all refer to the same room
+/**
+ * Resolve membership once so the board, assignment and key all refer to the same room
+ *
+ * \param slot connects the client to the fds array
+ *
+ * \return 0 if all required messages were sent and -1 if the client isn't in a room
+ */
 static int send_room_info(int slot) {
   TileIdentity team;
   PlayerRole role;
@@ -203,7 +229,14 @@ static int send_room_info(int slot) {
 
 // ---------- Room commands ----------
 
-// Both create and join finish by sending the new room's information
+/**
+ * Both create and join finish by sending the new room's information
+ *
+ * \param slot connects the client to the fds array
+ * \param room_id what room the player is in
+ * \param action the "joined" prefix that's tacked on to the end of the print
+ *
+ */
 static void confirm_room_entry(int slot, int room_id, const char* action) {
   char response[64];
   snprintf(response, sizeof(response), "%s Room %d.", action, room_id);
@@ -223,7 +256,12 @@ static void confirm_room_entry(int slot, int room_id, const char* action) {
   }
 }
 
-// Call when user wants to create a game room
+/**
+ * Call when user wants to create a game room
+ *
+ * \param slot connects the client to the fds array
+ * \param bank the randomized bank of words we're pulling from
+ */
 static void handle_create(int slot, WordBank* bank) {
   int new_room_id = add_new_game_room(bank);
 
@@ -246,7 +284,12 @@ static void handle_create(int slot, WordBank* bank) {
   confirm_room_entry(slot, new_room_id, "Created and joined");
 }
 
-// Call when user wants to join a game room
+/**
+ * Call when user wants to join a game room
+ *
+ * \param slot connects the client to the fds array
+ * \param number room id of the room we're joining
+ */
 static void handle_join(int slot, const char* number) {
   char* end;
   errno = 0;
@@ -264,7 +307,11 @@ static void handle_join(int slot, const char* number) {
   confirm_room_entry(slot, (int)room_id, "Joined");
 }
 
-// Call when user wants to see all rooms
+/**
+ * Call when user wants to see all rooms
+ *
+ * \param slot connects the client to the fds array
+ */
 static void handle_rooms(int slot) {
   send_message(fds[slot].fd, "Open rooms:");
   // loop through all active rooms and print them
@@ -515,7 +562,11 @@ static void handle_guess(int client_slot, const char* arguments) {
 
 // ---------- Connection management ----------
 
-// Release the room membership before making the connection slot reusable
+/**
+ * Release the room membership before making the connection slot reusable
+ *
+ * \param slot Index of the client in fds
+ */
 static void disconnect_client(int slot) {
   if (fds[slot].fd == -1) return;
 
@@ -532,7 +583,13 @@ static void disconnect_client(int slot) {
   printf("Client %d disconnected.\n", slot);
 }
 
-// Return -1 only when the listener itself encounters a fatal error
+/**
+ * Release the room membership before making the connection slot reusable
+ *
+ * \param server_socket_fd server socket file descriptor
+ *
+ * \return -1 only when the listener itself encounters a fatal error
+ */
 static int accept_client(int server_socket_fd) {
   int fd = server_socket_accept(server_socket_fd);
   if (fd == -1) {
@@ -579,6 +636,13 @@ static int accept_client(int server_socket_fd) {
 
 // ---------- Message handling -----------
 
+/**
+ * Send the message to the appropriate game and person
+ *
+ * \param slot    Index of the connected client in fds
+ * \param message message with the sender and command
+ * \param bank    Word bank of all possible words for a game
+ */
 static void handle_message(int slot, const char* message, WordBank* bank) {
   const char* newline = strchr(message, '\n');  // finds first newline
 
@@ -627,7 +691,16 @@ static void handle_message(int slot, const char* message, WordBank* bank) {
 
 // ---------- Server event loop ----------
 
-// Adapted from p2pchat lab
+/**
+ * Runs the event loop poll - accepts clients and handles incoming messages
+ *
+ * Adapted from p2pchat lab
+ *
+ * \param server_socket_fd  list of our file descriptors
+ * \param bank    Word bank of all possible words for a game
+ *
+ * \return 0 when we exit normally and 1 if it fails
+ */
 static int poll_worker(int server_socket_fd, WordBank* bank) {
   // Add the server socket to the fds array
   fds[0].fd = server_socket_fd;

@@ -35,7 +35,11 @@ static bool done = false;  // signal to exit the main loop when someone types qu
 static int sock_fd = -1;   // starts in disconnected stats
 static char player_name[64] = "player";
 
-// Every room assignment invalidates the previous room's private key
+/**
+ * Every room assignment invalidates the previous room's private key.
+ *
+ * \param message text telling the user what their role is
+ */
 static void handle_player_assignment(const char* message) {
   bool spymaster = strcmp(message, "You are the Red spymaster.") == 0 ||
                    strcmp(message, "You are the Blue spymaster.") == 0;
