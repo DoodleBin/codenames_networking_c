@@ -70,6 +70,7 @@ static GameRoom* get_player_context(int client_slot, TileIdentity* team, PlayerR
  * \param fds_length how many sockets to go through
  * \param payload a pointer to the message payload string
  * \param skip_fd file descriptor to skip (to avoid infinite callback)
+ * \param room_id the id of the room that we want to broadcast to
  */
 static void broadcast(struct pollfd* fds,
                       nfds_t fds_length,
@@ -341,8 +342,7 @@ static void handle_rooms(int slot) {
 /**
  * Tells the guessers it's their turn to guess (and how)
  *
- * \param client_slot Index of the spymaster client
- * \param arguments all the text that comes after "guess ".
+ * \param room the room the guesser is in
  */
 static void prompt_turn_guesser(const GameRoom* room) {
   if (room == NULL || room->current_players_count < MIN_PER_ROOM || room->game.phase != GUESSING) {
@@ -366,8 +366,7 @@ static void prompt_turn_guesser(const GameRoom* room) {
 /**
  * Tells the spymaster it's their turn to type a clue
  *
- * \param client_slot Index of the spymaster client
- * \param arguments all the text that comes after "guess ".
+ * \param room the room the spymaster is in
  */
 static void prompt_turn_spymaster(const GameRoom* room) {
   if (room == NULL || room->current_players_count < MIN_PER_ROOM ||
@@ -584,11 +583,11 @@ static void disconnect_client(int slot) {
 }
 
 /**
- * Release the room membership before making the connection slot reusable
+ * Accepts the client amd puts in into our poll array (fds)
  *
  * \param server_socket_fd server socket file descriptor
  *
- * \return -1 only when the listener itself encounters a fatal error
+ * \return 0 if we accepted the client normally and -1 if we got a fatal error
  */
 static int accept_client(int server_socket_fd) {
   int fd = server_socket_accept(server_socket_fd);
